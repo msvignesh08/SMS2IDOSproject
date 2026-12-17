@@ -35,8 +35,11 @@ jobs:
           SMS2_IMPORT_QUEUE_URL: https://sqs.us-east-1.amazonaws.com/000000000000/ci-test
           SMS2_PLANT_TZ: Asia/Kolkata
         run: |
-          cd backend
-          python -c "import lambda_handler; assert lambda_handler.handler is not None"
+          mkdir -p /tmp/lambda-package
+          cp -R backend/app /tmp/lambda-package/app
+          cp backend/lambda_handler.py backend/import_worker.py /tmp/lambda-package/
+          cd /tmp/lambda-package
+          PYTHONPATH=. python -c "import lambda_handler, import_worker; assert lambda_handler.handler is not None"
       - name: Check frontend JavaScript syntax
         uses: actions/setup-node@v4
         with:
