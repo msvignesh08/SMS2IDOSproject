@@ -35,6 +35,14 @@ pip access once (or a wheels folder).
 Open **http://\<server-ip\>:8020** from any plant workstation browser
 (Chrome/Edge/Firefox). Nothing to install on client machines.
 
+### Cloudflare hosted deployment
+
+The hosted deployment path is now documented in
+[`CLOUDFLARE_DEPLOY.md`](CLOUDFLARE_DEPLOY.md). It uses a Cloudflare Worker
+front door and a Cloudflare Container for the existing FastAPI app. Cloudflare
+Containers require the Workers Paid plan; review the cost note and the R2
+persistence limitation in that guide before using it for production records.
+
 ### Production deployment
 
 - Copy the folder to `/opt/sms2-idos`, install, then use
