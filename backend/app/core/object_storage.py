@@ -63,14 +63,17 @@ def local_copy(key: str, path: str) -> bool:
 
 
 
-def presigned_upload_url(key: str, content_type: str = "application/octet-stream",
-                         expires_seconds: int = 900) -> str:
+def presigned_upload_post(key: str, content_type: str = "application/octet-stream",
+                          max_bytes: int = 60 * 1024 * 1024,
+                          expires_seconds: int = 900) -> dict:
+    """Issue a browser POST policy that enforces the maximum object size at S3."""
     if not enabled():
         raise RuntimeError("S3 object storage is not configured")
-    return _client().generate_presigned_url(
-        "put_object",
-        Params={"Bucket": os.environ["SMS2_S3_BUCKET"], "Key": _key(key),
-                "ContentType": content_type},
+    return _client().generate_presigned_post(
+        Bucket=os.environ["SMS2_S3_BUCKET"], Key=_key(key),
+        Fields={"Content-Type": content_type},
+        Conditions=[{"Content-Type": content_type},
+                    ["content-length-range", 1, max_bytes]],
         ExpiresIn=expires_seconds)
 
 
