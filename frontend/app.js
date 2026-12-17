@@ -4476,25 +4476,32 @@ async function impUpload() {
   $("#imp-prog").textContent = `Reading ${f.name} (${(f.size / 1048576).toFixed(1)} MB) — `
     + `parsing every sheet and checking each row. A full year takes about a minute.`;
   try {
-    const fd = new FormData();
-    fd.append("file", f);
-    const r = await fetch("/api/imports/upload",
-      {method: "POST", headers: {Authorization: `Bearer ${S.token}`}, body: fd});
-    /* Read the body as TEXT first. A server that was killed mid-reply — out of
-       memory, or cut off by a proxy timeout — sends an empty or truncated
-       body, and calling r.json() on that throws the browser's raw "Unexpected
-       end of JSON input", which tells an operator nothing. */
-    const body = await r.text();
     let d;
-    try { d = JSON.parse(body); }
-    catch {
-      throw new Error(r.ok
-        ? `The server accepted the file but its reply was cut off (HTTP ${r.status}). `
-          + `This usually means the instance ran out of memory or the request timed out. `
-          + `The upload may still be processing — reopen Import in a minute to check.`
-        : `Upload failed: HTTP ${r.status} ${r.statusText}. The server sent no readable reply.`);
+    if (API_BASE) {
+      // In AWS, send the workbook directly to private S3. Large files must not
+      // pass through API Gateway's short request timeout or Lambda memory.
+      const init = await POST("/api/imports/upload-url",
+        {filename: f.name, size_bytes: f.size});
+      $("#imp-prog").textContent = `Uploading ${f.name} directly to secure storage…`;
+      const put = await fetch(init.url, {
+        method: "PUT", headers: {"Content-Type": init.content_type}, body: f
+      });
+      if (!put.ok) throw new Error(`Secure upload failed (HTTP ${put.status}). Check the S3 bucket CORS rule.`);
+      d = await POST(`/api/imports/${init.id}/complete`, {});
+    } else {
+      const fd = new FormData();
+      fd.append("file", f);
+      const r = await fetch("/api/imports/upload",
+        {method: "POST", headers: {Authorization: `Bearer ${S.token}`}, body: fd});
+      const body = await r.text();
+      try { d = JSON.parse(body); }
+      catch {
+        throw new Error(r.ok
+          ? `The server accepted the file but its reply was cut off (HTTP ${r.status}). Reopen Import to check.`
+          : `Upload failed: HTTP ${r.status} ${r.statusText}. The server sent no readable reply.`);
+      }
+      if (!r.ok) throw new Error(d.detail || `Upload failed (HTTP ${r.status})`);
     }
-    if (!r.ok) throw new Error(d.detail || `Upload failed (HTTP ${r.status})`);
 
     /* The analysis runs out of band, so wait for it rather than assuming the
        upload response already carries the findings. */
