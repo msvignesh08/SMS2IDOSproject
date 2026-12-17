@@ -11,10 +11,10 @@ frontend:
         - echo "SMS2IDOS is a zero-build static frontend"
         - |
           if [ -n "$SMS2_API_BASE_URL" ]; then
-            printf 'window.SMS2_API_BASE = "%s";\\n' "$SMS2_API_BASE_URL" > frontend/runtime-config.js
+            printf 'window.SMS2_API_BASE = "%s";\n' "$SMS2_API_BASE_URL" > frontend/runtime-config.js
           else
             echo "WARNING: SMS2_API_BASE_URL is empty; API calls will target the Amplify domain."
-            printf 'window.SMS2_API_BASE = "";\\n' > frontend/runtime-config.js
+            printf 'window.SMS2_API_BASE = "";\n' > frontend/runtime-config.js
           fi
   artifacts:
     baseDirectory: frontend
