@@ -13,6 +13,12 @@ if _missing:
     raise RuntimeError("Missing required SMS2 Lambda configuration: " + ", ".join(_missing))
 if len(os.environ["SMS2_ADMIN_PASSWORD"]) < 12 or len(os.environ["SMS2_SEED_PASSWORD"]) < 12:
     raise RuntimeError("SMS2_ADMIN_PASSWORD and SMS2_SEED_PASSWORD must each be at least 12 characters.")
+if not os.environ["SMS2_DATABASE_URL"].startswith(
+        ("postgres://", "postgresql://", "postgresql+psycopg://")):
+    raise RuntimeError("SMS2_DATABASE_URL must point to durable PostgreSQL; SQLite is not supported in Lambda.")
+_origins = [value.strip() for value in os.environ["SMS2_CORS_ORIGINS"].split(",") if value.strip()]
+if not _origins or any(value == "*" or not value.startswith("https://") for value in _origins):
+    raise RuntimeError("SMS2_CORS_ORIGINS must contain exact HTTPS origins; wildcard CORS is forbidden.")
 
 from mangum import Mangum
 from app.main import app
