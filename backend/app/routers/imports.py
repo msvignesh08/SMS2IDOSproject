@@ -43,14 +43,16 @@ from sqlalchemy.orm.attributes import flag_modified
 from .. import models as M
 from ..core import plant_time
 from ..core.database import get_db
+from ..core.config import DATA_DIR
+from ..core import object_storage
 from ..engines import import_review as IR
 from ..engines.lifecycle import audit
 from .auth import get_current_user, require_perm
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
 
-STORE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))), "data", "imports")
+STORE = os.path.join(DATA_DIR, "imports")
+S3_PREFIX = "imports"
 MAX_BYTES = 60 * 1024 * 1024
 SAMPLES_PER_RULE = 8
 
@@ -78,8 +80,8 @@ def _path(batch_id: int) -> str:
 def _open(batch: M.ImportBatch):
     import openpyxl
     p = _path(batch.id)
-    if not os.path.exists(p):
-        raise HTTPException(410, "The uploaded file is no longer on the server. "
+    if not object_storage.local_copy(f"{S3_PREFIX}/batch_{batch.id}.xlsx", p):
+        raise HTTPException(410, "The uploaded file is no longer available. "
                                  "Upload it again to review it.")
     return openpyxl.load_workbook(p, data_only=True, read_only=True)
 
@@ -97,6 +99,7 @@ def _analysis(batch: M.ImportBatch) -> dict:
     reused; it is derived data, so a missing cache just rebuilds it.
     """
     cp = _cache_path(batch.id)
+    object_storage.local_copy(f"{S3_PREFIX}/batch_{batch.id}.analysis.json.gz", cp)
     if os.path.exists(cp):
         try:
             with gzip.open(cp, "rt", encoding="utf-8") as f:
@@ -107,6 +110,7 @@ def _analysis(batch: M.ImportBatch) -> dict:
     try:
         with gzip.open(cp, "wt", encoding="utf-8") as f:
             json.dump(res, f, default=str)
+        object_storage.persist_local(cp, f"{S3_PREFIX}/batch_{batch.id}.analysis.json.gz")
     except OSError:
         pass                           # cache is an optimisation, not a store
     return res
@@ -186,6 +190,7 @@ async def upload(file: UploadFile = File(...),
                 if size > MAX_BYTES:
                     raise HTTPException(413, "Workbook is larger than 60 MB.")
                 out.write(chunk)
+        object_storage.persist_local(_path(b.id), f"{S3_PREFIX}/batch_{b.id}.xlsx")
     except HTTPException:
         db.delete(b)
         db.commit()
@@ -205,7 +210,17 @@ async def upload(file: UploadFile = File(...),
     # timeout or an out-of-memory kill — before any reply was written, so the
     # browser received a truncated body and reported "Unexpected end of JSON
     # input". The upload now returns immediately and the client polls.
-    threading.Thread(target=_analyse_batch, args=(b.id,), daemon=True).start()
+    if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+        queue_url = (os.environ.get("SMS2_IMPORT_QUEUE_URL") or "").strip()
+        if not queue_url:
+            b.status = "failed"
+            b.stats = {"error": "Serverless import worker is not configured. Contact the system administrator."}
+            db.commit()
+            raise HTTPException(503, "Import processing is not configured on this server.")
+        import boto3
+        boto3.client("sqs").send_message(QueueUrl=queue_url, MessageBody=json.dumps({"batch_id": b.id}))
+    else:
+        threading.Thread(target=_analyse_batch, args=(b.id,), daemon=True).start()
     return {"id": b.id, "filename": b.filename, "size_bytes": size,
             "status": "analysing", "stats": {}, "sheets": {}}
 
@@ -488,11 +503,13 @@ def discard(batch_id: int, user: M.User = Depends(require_perm("admin")),
     if b.status == "committed":
         raise HTTPException(400, "A committed batch is the provenance record "
                                  "for its heats and is not deleted.")
-    for f in (_path(b.id), _cache_path(b.id)):
+    for f, key in ((_path(b.id), f"{S3_PREFIX}/batch_{b.id}.xlsx"),
+                  (_cache_path(b.id), f"{S3_PREFIX}/batch_{b.id}.analysis.json.gz")):
         try:
             os.remove(f)
         except OSError:
             pass
+        object_storage.delete_file(key)
     b.archived = True
     b.status = "discarded"
     audit(db, user, "admin", "import_discarded", detail=f"batch {b.id} · {b.filename}")
