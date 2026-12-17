@@ -3317,7 +3317,7 @@ async function adminBackup(body) {
       <div id="bk-list" class="sec"></div>
     </div>
 
-    <div class="card glass sec">
+    <div class="card glass sec" id="bk-restore-card">
       <h3>Restore from a file on this computer</h3>
       <div class="small muted" style="margin-bottom:var(--sp-3)">
         Drag a backup here — including one you saved on your PC. Encrypted
@@ -3344,7 +3344,7 @@ async function adminBackup(body) {
 
   const drop = $("#bk-drop"), input = $("#bk-file");
   if (managed) {
-    $("#bk-drop").style.display = "none";
+    $("#bk-restore-card").style.display = "none";
     $("#bk-restore-file").style.display = "none";
   }
   const pick = () => input.click();
