@@ -44,6 +44,8 @@ Resources:
           SMS2_PLANT_TZ: Asia/Kolkata
           SMS2_CORS_ORIGINS: !Ref AllowedOrigin
           SMS2_FRONTEND_DIR: /var/task/frontend
+          SMS2_DATA_DIR: /tmp/sms2-data
+          SMS2_BACKUP_DIR: /tmp/sms2-data/backups
           SMS2_DB_SSLMODE: require
           SMS2_DB_POOL_SIZE: "1"
           SMS2_DB_MAX_OVERFLOW: "0"
