@@ -13,12 +13,11 @@ frontend:
         - cp frontend/app.css frontend/static/app.css
         - cp frontend/app.js frontend/static/app.js
         - |
-          if [ -n "$SMS2_API_BASE_URL" ]; then
-            printf 'window.SMS2_API_BASE = "%s";\n' "$SMS2_API_BASE_URL" > frontend/runtime-config.js
-          else
-            echo "WARNING: SMS2_API_BASE_URL is empty; API calls will target the Amplify domain."
-            printf 'window.SMS2_API_BASE = "";\n' > frontend/runtime-config.js
+          if [ -z "$SMS2_API_BASE_URL" ]; then
+            echo "ERROR: Set Amplify environment variable SMS2_API_BASE_URL to the API Gateway HTTPS URL."
+            exit 1
           fi
+          printf 'window.SMS2_API_BASE = "%s";\n' "$SMS2_API_BASE_URL" > frontend/runtime-config.js
   artifacts:
     baseDirectory: frontend
     files:
