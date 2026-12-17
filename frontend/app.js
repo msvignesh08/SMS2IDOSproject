@@ -215,8 +215,20 @@ async function boot() {
   installContentProtection();
   wire("#contact-admin-btn", "click", contactAdminDialog);
 
-  fetch(apiUrl("/health")).then(r => r.json()).then(h =>
-    $("#login-plant").textContent = `${h.app} v${h.version} · server online`).catch(() => {});
+  // The login screen must render even before the backend URL is configured.
+  // A missing API URL is a deployment state, not a fatal frontend startup error.
+  if (API_BASE_URL) {
+    fetch(apiUrl("/health")).then(r => {
+      if (!r.ok) throw new Error(`Health check failed (${r.status})`);
+      return r.json();
+    }).then(h => {
+      const status = $("#login-plant");
+      if (status) status.textContent = `${h.app} v${h.version} · server online`;
+    }).catch(err => console.warn("SMS-2 API health check unavailable:", err));
+  } else {
+    const status = $("#login-plant");
+    if (status) status.textContent = "Backend connection pending";
+  }
 
   if (S.token) {
     try {
