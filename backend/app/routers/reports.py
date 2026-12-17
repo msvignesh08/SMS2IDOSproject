@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import or_, func
 from sqlalchemy.orm import Session as DBSession
 from ..core.database import get_db
+from ..core.config import DATA_DIR
+from ..core import object_storage
 from ..core import plant_time
 from .. import models as M
 from ..engines import lifecycle as L
@@ -18,6 +20,13 @@ from ..engines.stage_config import STAGE_DEFS
 from .auth import get_current_user, require_perm
 
 router = APIRouter(prefix="/api", tags=["reports"])
+
+
+def _local_report(filename: str) -> str:
+    path = os.path.join(REPORT_DIR, os.path.basename(filename))
+    if not object_storage.local_copy(f"reports/{os.path.basename(filename)}", path):
+        raise HTTPException(410, "Report file missing from durable archive storage")
+    return path
 
 
 @router.get("/reports/daily")
@@ -108,10 +117,9 @@ def download_archived(rid: int, user: M.User = Depends(require_perm("reports.vie
     r = db.get(M.ReportArchive, rid)
     if not r:
         raise HTTPException(404, "Report not found")
-    path = os.path.join(REPORT_DIR, r.filename)
-    if not os.path.exists(path):
-        raise HTTPException(410, "Report file missing from archive volume")
-    return FileResponse(path, filename=r.filename)
+    path = _local_report(r.filename)
+    return FileResponse(path, filename=r.filename,
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 # ─────────── UNIVERSAL SEARCH (9.22 / 4.7) ───────────
