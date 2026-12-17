@@ -1,29 +1,110 @@
-# AWS deployment notes: Amplify Hosting + Lambda
+# SMS2IDOS on AWS: Amplify + API Gateway + Lambda + SQS + S3 + PostgreSQL
 
-## Compatibility boundary
+## Deployment boundary
 
-This is a FastAPI application with a vanilla-JavaScript frontend. Amplify Hosting publishes the frontend; it does not run the existing long-lived Uvicorn process. The root `amplify.yml` therefore publishes `frontend/` only. `lambda_handler.py` is the adapter entry point for an API Gateway HTTP API (payload v2).
+Amplify Hosting serves the zero-build vanilla-JavaScript frontend only. The API is a separate FastAPI Lambda behind an API Gateway HTTP API. PostgreSQL is the system of record. S3 stores uploaded Excel workbooks, analysis caches, and generated report files. SQS runs long Excel-import analysis outside the API request.
 
-## Amplify Hosting
+Do not configure Lambda to use SQLite. Lambda's `/tmp` is a temporary cache, not durable storage.
 
-- Connect this repository and select branch `aws-amplify-lambda` for the first test.
-- Keep the app root at the repository root.
-- Use the committed `amplify.yml` build specification.
-- Set Amplify environment variable `SMS2_API_BASE_URL` to the HTTPS API Gateway invoke URL (no trailing slash).
-- The frontend is zero-build; `runtime-config.js` is generated during the build.
+## 1. Prepare the AWS resources
 
-## Lambda package
+Create these resources in one AWS Region:
 
-Build from `backend/` in a Linux-compatible Python 3.12 environment. Install `requirements-lambda.txt` into the deployment package and include the `app/` package plus `lambda_handler.py` at the ZIP root. Configure Lambda handler as `lambda_handler.handler` and use an API Gateway HTTP API with Lambda proxy integration and a `$default` route. Set `SMS2_DATABASE_URL` to a managed PostgreSQL connection string, `SMS2_PLANT_TZ` to the plant IANA timezone, and `SMS2_CORS_ORIGINS` to the exact Amplify domain (for example `https://main.xxxxx.amplifyapp.com`, without a trailing slash).
+1. **S3 bucket** for application objects. Keep Block Public Access enabled, enable default server-side encryption (SSE-S3 or SSE-KMS), and enable versioning if the retention/cost trade-off is acceptable. Do not make the bucket public.
+2. **SQS standard queue** for import analysis and a dead-letter queue. Configure a redrive policy (for example, 3 receives) and a visibility timeout longer than the worker Lambda timeout.
+3. **PostgreSQL database** reachable from Lambda. A third-party free PostgreSQL provider can reduce cost, but it is not an AWS-managed durability guarantee. Use its pooled connection URL where available.
+4. **Two Lambda functions** from the same deployment ZIP:
+   - API function handler: `lambda_handler.handler`
+   - import worker handler: `import_worker.handler`
+5. **API Gateway HTTP API** with Lambda proxy integration, a `$default` route, and stage auto-deploy enabled.
+6. **SQS event source mapping** from the import queue to the worker Lambda. Set worker timeout/memory to suit large workbooks and configure a batch size of 1 initially.
 
-Do not use the default SQLite database in Lambda: `/tmp` is temporary and is not durable. Keep secrets in Lambda environment variables or a secret manager, never in Git.
+## 2. Build the Lambda ZIP
 
-## Production blockers
+Use Linux x86_64 with Python 3.12 (AWS CloudShell or an equivalent Amazon Linux environment). From the repository root:
 
-This is an adapter foundation, not a complete serverless conversion. The import-review workflow writes uploaded workbooks and analysis caches to `backend/data/imports/`; report generation writes files to a local report directory; backup/recovery assumes local SQLite files. Lambda local storage is ephemeral and is not shared reliably between invocations. These workflows require an S3-backed storage adapter (including lifecycle/retention and access controls) before production use. Do not expose the app publicly until those paths are migrated and tested.
+```bash
+cd backend
+rm -rf package sms2idos-lambda.zip
+python3.12 -m pip install --only-binary=:all: --platform manylinux2014_x86_64 \
+  --implementation cp --python-version 3.12 --abi cp312 \
+  -r requirements-lambda.txt -t package
+cp -R app package/
+cp lambda_handler.py import_worker.py package/
+cd package
+zip -qr ../sms2idos-lambda.zip .
+```
 
-The app also creates the schema and seeds demo users at startup. Review seed behavior and use controlled migrations before connecting a production database. Change demo credentials and verify CORS, TLS, authentication, authorization, and rate limiting before public exposure.
+Upload the same ZIP to both Lambda functions. Configure both for Python 3.12 and x86_64. Start with API timeout 29 seconds (API Gateway HTTP API integration limit) and 1024 MB memory. Set the worker timeout to the maximum needed for workbook analysis (up to Lambda's 15-minute limit) and size memory based on actual workbook tests.
 
-## Cost note
+## 3. API Lambda environment variables
 
-A free allowance is not a guaranteed zero-cost ceiling. Amplify, API Gateway, Lambda, database, S3, logs, and data transfer have separate quotas and billing rules. AWS Budgets and billing alerts are alerts, not hard spending caps. A third-party free PostgreSQL service has its own limits and terms.
+Set these on the API function:
+
+| Variable | Value |
+|---|---|
+| `SMS2_DATABASE_URL` | PostgreSQL URL, preferably pooled; use `postgresql+psycopg://...` |
+| `SMS2_CORS_ORIGINS` | Exact Amplify HTTPS origin(s), comma-separated, no trailing slash |
+| `SMS2_ADMIN_PASSWORD` | New random secret, at least 12 characters |
+| `SMS2_SEED_PASSWORD` | Different new random secret, at least 12 characters |
+| `SMS2_S3_BUCKET` | Private bucket name |
+| `SMS2_S3_PREFIX` | `sms2idos/` |
+| `SMS2_IMPORT_QUEUE_URL` | SQS import queue URL |
+| `SMS2_PLANT_TZ` | `Asia/Kolkata` for an Indian plant |
+| `SMS2_DATA_DIR` | `/tmp/sms2-data` |
+| `SMS2_BACKUP_DIR` | `/tmp/sms2-data/backups` |
+
+The Lambda entry point deliberately fails at cold start if required production configuration or non-default passwords are missing. Store secrets in Lambda environment encryption or Secrets Manager; never commit them.
+
+Set the same `SMS2_DATABASE_URL`, `SMS2_S3_BUCKET`, `SMS2_S3_PREFIX`, `SMS2_DATA_DIR`, and `SMS2_BACKUP_DIR` on the worker Lambda. The worker does not need the public CORS origin or admin seed secrets.
+
+## 4. IAM permissions
+
+Use execution roles, not access keys in environment variables.
+
+- API Lambda: `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` limited to `arn:aws:s3:::YOUR_BUCKET/sms2idos/*`; `sqs:SendMessage` limited to the import queue; CloudWatch Logs permissions.
+- Worker Lambda: `s3:GetObject` and `s3:PutObject` limited to the same object prefix; CloudWatch Logs permissions.
+- SQS event source mapping: grant the worker role the receive/delete/get-attributes permissions required by Lambda's SQS integration.
+- Do not grant public bucket access or broad `s3:*` permissions.
+
+If PostgreSQL is inside a VPC, attach the Lambda functions to the correct subnets/security groups and permit database traffic only from the Lambda security group. A third-party hosted database normally uses outbound internet access instead.
+
+## 5. Amplify Hosting
+
+1. Connect the GitHub repository and choose branch `aws-amplify-lambda` for the initial test.
+2. Keep the app root at the repository root and use the committed `amplify.yml`.
+3. Add Amplify environment variable `SMS2_API_BASE_URL` with the API Gateway HTTPS invoke URL (no trailing slash).
+4. Deploy. The build creates the static asset paths expected by the existing HTML and writes `runtime-config.js`.
+5. Copy the exact deployed Amplify origin into the API Lambda's `SMS2_CORS_ORIGINS`. If that variable changes, redeploy/restart the API function as required.
+
+## 6. Database initialization and credentials
+
+On the first API cold start, the current application startup creates tables and idempotently seeds roles/master data/users. The Lambda handler requires strong seed passwords to prevent the repository's public demo passwords from being used. Log in with OWNER / ADMIN and the configured administrator password, then rotate/manage accounts from the application.
+
+This is **not a substitute for schema migrations**. Before production use, establish a controlled migration process and test upgrades against a copy of the database. Do not treat `create_all` as a versioned migration system.
+
+## 7. Data durability and feature boundaries
+
+- Import workbooks and analysis caches are stored in S3; large workbook analysis is dispatched to SQS, not a fire-and-forget Lambda thread.
+- Generated Excel reports are stored in S3 and downloaded from there.
+- PostgreSQL is the durable database. Lambda's local `/tmp` copy is only a cache.
+- The existing backup engine makes SQLite snapshots only. It does not back up PostgreSQL. Configure database-provider automated backups / point-in-time recovery and test a restore. Do not rely on Lambda's local backup list as a PostgreSQL backup.
+- Keep S3 lifecycle/retention policies aligned with plant record-retention requirements. Do not automatically expire production evidence without approval.
+
+## 8. Required pre-production tests
+
+Do not expose the system to real plant data until all are passed:
+
+- [ ] API Gateway `/health` returns HTTP 200 and correct plant timezone/day/shift.
+- [ ] Login, session persistence, logout, password change/reset, and RBAC verified.
+- [ ] Create/edit/approve/lock/unlock a test heat; verify audit/timeline records in PostgreSQL.
+- [ ] Upload a representative Excel workbook; confirm SQS worker completes analysis, findings load, decisions persist, and approved commit writes expected heats.
+- [ ] Generate daily, heat, and date-range XLSX reports; download them after a fresh Lambda invocation.
+- [ ] Restart/redeploy both Lambdas and confirm imports/reports remain available from S3 and records remain in PostgreSQL.
+- [ ] Verify CORS from the deployed Amplify origin, TLS, rate limits/WAF strategy, log redaction, and IAM least privilege.
+- [ ] Restore PostgreSQL from a provider backup into a separate database and verify records.
+- [ ] Run load tests with realistic concurrent operators and the largest expected workbook.
+
+## 9. Cost warning
+
+This architecture can be assembled with free-tier or third-party free allowances, but **₹0 forever cannot be guaranteed**. API Gateway, Lambda, Amplify, S3, logs, network transfer, and the database have independent quotas and billing. Free tiers may expire or change; AWS Budgets and billing alerts notify you but do not enforce a hard spending cap. Set AWS billing alerts before enabling public traffic.
