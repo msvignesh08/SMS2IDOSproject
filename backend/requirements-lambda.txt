@@ -1,2 +1,3 @@
 -r requirements.txt
 mangum>=0.17,<1
+boto3>=1.34,<2
