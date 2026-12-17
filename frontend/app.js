@@ -34,6 +34,9 @@ const nowLocalISO = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
+const API_BASE = String(window.SMS2_API_BASE || "").replace(/\/+$/, "");
+const apiUrl = path => API_BASE + (path.startsWith("/") ? path : "/" + path);
+
 const S = {           // app state
   token: localStorage.getItem("sms2_token") || null,
   user: null, plant: null,
@@ -45,7 +48,7 @@ async function api(method, path, body) {
   const opts = {method, headers: {"Content-Type": "application/json"}};
   if (S.token) opts.headers["Authorization"] = "Bearer " + S.token;
   if (body !== undefined) opts.body = JSON.stringify(body);
-  const r = await fetch(path, opts);
+  const r = await fetch(apiUrl(path), opts);
   if (r.status === 401) {
     // "Session expired" may only appear for a genuine session problem —
     // never for a failed sign-in or recovery request (Login Page Law).
@@ -72,7 +75,7 @@ const DEL = p => api("DELETE", p);
 
 async function download(path, fallbackName) {
   try {
-    const r = await fetch(path, {headers: {"Authorization": "Bearer " + S.token}});
+    const r = await fetch(apiUrl(path), {headers: {"Authorization": "Bearer " + S.token}});
     if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(d?.detail || "Download failed"); }
     const blob = await r.blob();
     const cd = r.headers.get("Content-Disposition") || "";
@@ -207,7 +210,7 @@ async function boot() {
   installContentProtection();
   wire("#contact-admin-btn", "click", contactAdminDialog);
 
-  fetch("/health").then(r => r.json()).then(h =>
+  fetch(apiUrl("/health")).then(r => r.json()).then(h =>
     $("#login-plant").textContent = `${h.app} v${h.version} · server online`).catch(() => {});
 
   if (S.token) {
