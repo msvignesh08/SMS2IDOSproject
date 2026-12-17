@@ -1,0 +1,42 @@
+name: Validate Cloudflare container
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - ".github/workflows/cloudflare-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile backend
+        run: python -m compileall -q backend/app
+
+      - name: Run plant clock regression tests
+        run: python backend/tests/test_plant_time.py
+
+      - name: Check Worker JavaScript syntax
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --check cloudflare/src/index.js
+
+      - name: Build Cloudflare backend image
+        run: docker build --file backend/Dockerfile --tag sms2idos-cloudflare .
