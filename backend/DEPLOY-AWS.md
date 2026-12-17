@@ -16,7 +16,7 @@ Create these resources in one AWS Region:
 [
   {
     "AllowedOrigins": ["https://YOUR_BRANCH.YOUR_APP_ID.amplifyapp.com"],
-    "AllowedMethods": ["PUT"],
+    "AllowedMethods": ["POST"],
     "AllowedHeaders": ["*"],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3000
@@ -24,7 +24,7 @@ Create these resources in one AWS Region:
 ]
 ```
 
-This CORS rule is required for the browser's short-lived presigned workbook upload; it does not make the bucket public.
+This CORS rule is required for the browser's short-lived, size-limited presigned S3 POST upload; it does not make the bucket public.
 2. **SQS standard queue** for import analysis and a dead-letter queue. Configure a redrive policy (for example, 3 receives) and a visibility timeout of at least six times the worker Lambda timeout (for example, 90 minutes for a 15-minute worker).
 3. **PostgreSQL database** reachable from Lambda. A third-party free PostgreSQL provider can reduce cost, but it is not an AWS-managed durability guarantee. Use its pooled connection URL where available.
 4. **Two Lambda functions** from the same deployment ZIP:
