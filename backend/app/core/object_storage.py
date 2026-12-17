@@ -25,7 +25,7 @@ def _key(key: str) -> str:
 def upload_file(path: str, key: str) -> None:
     if enabled():
         # Bucket-level default encryption protects objects without requiring
-        # clients to send encryption headers on presigned PUT requests.
+        # clients to send encryption headers on presigned browser uploads.
         _client().upload_file(path, os.environ["SMS2_S3_BUCKET"], _key(key))
 
 
