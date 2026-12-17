@@ -6,7 +6,6 @@ objects are stored under SMS2_S3_PREFIX and cached under /tmp for processing.
 from __future__ import annotations
 
 import os
-from functools import lru_cache
 
 
 def enabled() -> bool:
@@ -26,8 +25,8 @@ def _key(key: str) -> str:
 def upload_file(path: str, key: str) -> None:
     if enabled():
         # Bucket-level default encryption protects objects without requiring
-    # clients to send encryption headers on presigned PUT requests.
-    _client().upload_file(path, os.environ["SMS2_S3_BUCKET"], _key(key))
+        # clients to send encryption headers on presigned PUT requests.
+        _client().upload_file(path, os.environ["SMS2_S3_BUCKET"], _key(key))
 
 
 def download_file(key: str, path: str) -> bool:
