@@ -25,13 +25,13 @@ Create these resources in one AWS Region:
 ```
 
 This CORS rule is required for the browser's short-lived presigned workbook upload; it does not make the bucket public.
-2. **SQS standard queue** for import analysis and a dead-letter queue. Configure a redrive policy (for example, 3 receives) and a visibility timeout longer than the worker Lambda timeout.
+2. **SQS standard queue** for import analysis and a dead-letter queue. Configure a redrive policy (for example, 3 receives) and a visibility timeout of at least six times the worker Lambda timeout (for example, 90 minutes for a 15-minute worker).
 3. **PostgreSQL database** reachable from Lambda. A third-party free PostgreSQL provider can reduce cost, but it is not an AWS-managed durability guarantee. Use its pooled connection URL where available.
 4. **Two Lambda functions** from the same deployment ZIP:
    - API function handler: `lambda_handler.handler`
    - import worker handler: `import_worker.handler`
 5. **API Gateway HTTP API** with Lambda proxy integration, a `$default` route, and stage auto-deploy enabled.
-6. **SQS event source mapping** from the import queue to the worker Lambda. Set worker timeout/memory to suit large workbooks and configure a batch size of 1 initially.
+6. **SQS event source mapping** from the import queue to the worker Lambda. Set worker timeout up to 15 minutes and memory initially to 2048 MB; tune from real workbook measurements. Configure a batch size of 1 initially.
 
 ## 2. Build the Lambda ZIP
 
