@@ -167,6 +167,84 @@ def list_batches(user: M.User = Depends(get_current_user),
     } for b in rows]}
 
 
+
+
+
+class UploadInit(BaseModel):
+    filename: str
+    size_bytes: int
+
+
+def _dispatch_analysis(batch_id: int) -> None:
+    if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+        queue_url = (os.environ.get("SMS2_IMPORT_QUEUE_URL") or "").strip()
+        if not queue_url:
+            raise RuntimeError("SMS2_IMPORT_QUEUE_URL is not configured")
+        import boto3
+        boto3.client("sqs").send_message(
+            QueueUrl=queue_url, MessageBody=json.dumps({"batch_id": batch_id}))
+    else:
+        threading.Thread(target=_analyse_batch, args=(batch_id,), daemon=True).start()
+
+
+@router.post("/upload-url")
+def create_upload_url(body: UploadInit,
+                      user: M.User = Depends(require_perm("admin")),
+                      db: DBSession = Depends(get_db)):
+    """Create a short-lived S3 PUT URL so large files bypass API Gateway limits."""
+    if not object_storage.enabled():
+        raise HTTPException(503, "Direct upload storage is not configured.")
+    if not body.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Upload an Excel workbook (.xlsx).")
+    if body.size_bytes < 1 or body.size_bytes > MAX_BYTES:
+        raise HTTPException(413, "Workbook must be between 1 byte and 60 MB.")
+    b = M.ImportBatch(filename=os.path.basename(body.filename),
+                      status="uploading", uploaded_by=user.id,
+                      uploaded_by_name=user.name, size_bytes=body.size_bytes)
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    key = f"{S3_PREFIX}/batch_{b.id}.xlsx"
+    try:
+        url = object_storage.presigned_upload_url(key)
+    except Exception:
+        db.delete(b)
+        db.commit()
+        raise HTTPException(503, "Could not prepare secure workbook upload.")
+    return {"id": b.id, "url": url, "content_type": "application/octet-stream",
+            "expires_seconds": 900}
+
+
+@router.post("/{batch_id}/complete")
+def complete_direct_upload(batch_id: int,
+                           user: M.User = Depends(require_perm("admin")),
+                           db: DBSession = Depends(get_db)):
+    b = db.get(M.ImportBatch, batch_id)
+    if not b or b.archived:
+        raise HTTPException(404, "No such import batch.")
+    if b.status != "uploading":
+        raise HTTPException(409, "This upload is not awaiting completion.")
+    actual_size = object_storage.object_size(f"{S3_PREFIX}/batch_{b.id}.xlsx")
+    if actual_size is None:
+        raise HTTPException(400, "Workbook upload has not reached storage yet.")
+    if actual_size != b.size_bytes or actual_size > MAX_BYTES:
+        object_storage.delete_file(f"{S3_PREFIX}/batch_{b.id}.xlsx")
+        raise HTTPException(400, "Uploaded workbook size does not match the requested file size.")
+    b.status = "analysing"
+    audit(db, user, "admin", "import_uploaded",
+          detail=f"{b.filename} · {actual_size // 1048576} MB")
+    db.commit()
+    try:
+        _dispatch_analysis(b.id)
+    except Exception as exc:
+        b.status = "failed"
+        b.stats = {"error": f"Could not queue import analysis: {type(exc).__name__}"}
+        db.commit()
+        raise HTTPException(503, "Could not queue workbook analysis. Contact the administrator.")
+    return {"id": b.id, "filename": b.filename, "size_bytes": actual_size,
+            "status": "analysing", "stats": {}, "sheets": {}}
+
+
 @router.post("/upload")
 async def upload(file: UploadFile = File(...),
                  user: M.User = Depends(require_perm("admin")),
@@ -210,17 +288,7 @@ async def upload(file: UploadFile = File(...),
     # timeout or an out-of-memory kill — before any reply was written, so the
     # browser received a truncated body and reported "Unexpected end of JSON
     # input". The upload now returns immediately and the client polls.
-    if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
-        queue_url = (os.environ.get("SMS2_IMPORT_QUEUE_URL") or "").strip()
-        if not queue_url:
-            b.status = "failed"
-            b.stats = {"error": "Serverless import worker is not configured. Contact the system administrator."}
-            db.commit()
-            raise HTTPException(503, "Import processing is not configured on this server.")
-        import boto3
-        boto3.client("sqs").send_message(QueueUrl=queue_url, MessageBody=json.dumps({"batch_id": b.id}))
-    else:
-        threading.Thread(target=_analyse_batch, args=(b.id,), daemon=True).start()
+    _dispatch_analysis(b.id)
     return {"id": b.id, "filename": b.filename, "size_bytes": size,
             "status": "analysing", "stats": {}, "sheets": {}}
 
