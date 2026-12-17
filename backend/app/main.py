@@ -90,15 +90,27 @@ def startup():
         db.close()
 
 
-FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))), "frontend")
+# Local layout: repository-root/frontend beside backend/app. Lambda layout:
+# app/ is at the ZIP root and the UI is served by Amplify, so no frontend
+# directory is required in the API deployment package.
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+_BACKEND_DIR = os.path.dirname(_APP_DIR)
+_REPO_ROOT = os.path.dirname(_BACKEND_DIR)
+_FRONTEND_CANDIDATES = (os.path.join(_REPO_ROOT, "frontend"),
+                        os.path.join(_BACKEND_DIR, "frontend"))
+FRONTEND = next((p for p in _FRONTEND_CANDIDATES if os.path.isdir(p)), None)
 
-app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
+if FRONTEND:
+    app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
-
-@app.get("/")
-def index():
-    return FileResponse(os.path.join(FRONTEND, "index.html"))
+    @app.get("/")
+    def index():
+        return FileResponse(os.path.join(FRONTEND, "index.html"))
+else:
+    @app.get("/")
+    def index():
+        return {"app": APP_NAME, "status": "api-only",
+                "frontend": "Hosted separately by AWS Amplify"}
 
 
 @app.get("/health")
