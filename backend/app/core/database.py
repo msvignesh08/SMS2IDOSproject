@@ -1,10 +1,16 @@
+import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
 from .config import DATABASE_URL
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=connect_args, future=True,
-                       pool_pre_ping=True, pool_recycle=300)
+engine_options = {"connect_args": connect_args, "future": True,
+                  "pool_pre_ping": True, "pool_recycle": 300}
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    # Bound each warm execution environment to one pooled DB connection.
+    # Use a provider's pooled PostgreSQL URL to control aggregate concurrency.
+    engine_options.update(pool_size=1, max_overflow=0)
+engine = create_engine(DATABASE_URL, **engine_options)
 
 if DATABASE_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")
