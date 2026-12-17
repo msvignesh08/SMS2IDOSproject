@@ -1,0 +1,31 @@
+name: AWS Lambda compatibility
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [aws-amplify-lambda]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Lambda runtime dependencies
+        run: python -m pip install -r backend/requirements-lambda.txt
+      - name: Compile backend and Lambda handlers
+        run: |
+          cd backend
+          python -m compileall -q app lambda_handler.py import_worker.py
+      - name: Run plant clock tests
+        run: |
+          cd backend
+          python tests/test_plant_time.py
+      - name: Check static frontend files
+        run: |
+          test -f frontend/index.html
+          test -f frontend/app.js
+          test -f frontend/app.css
