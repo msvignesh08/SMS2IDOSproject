@@ -20,6 +20,8 @@ In the AWS Amplify console, open the correct environment and branch, then open
 **Database** and retrieve its PostgreSQL connection details. Use the connection
 URL for the database that should hold SMS2IDOS application data.
 
+The seed passwords are applied only when the corresponding users are first created. If this database branch already contains SMS2IDOS users, changing these deployment parameters will not reset their existing passwords; use the application's administrator password-management flow instead.
+
 The URL has this general shape:
 
 ```text
