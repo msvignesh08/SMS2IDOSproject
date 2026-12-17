@@ -13,10 +13,10 @@
       "scheduling_policy": "durable_object",
       "images": {
         "base": {
-          "dockerfile": "./backend/Dockerfile"
+          "dockerfile": "./backend/Dockerfile",
+          "build_context": "."
         }
       },
-      "max_instances": 1
     }
   ],
   "durable_objects": {
