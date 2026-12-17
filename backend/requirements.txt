@@ -17,3 +17,6 @@ anthropic>=0.70
 # or slim containers; without it SMS2_PLANT_TZ cannot be resolved and the
 # shift engine silently falls back to the server's own clock.
 tzdata>=2024.1
+
+# ASGI adapter for AWS Lambda Function URLs / API Gateway HTTP API.
+mangum>=0.19,<1
