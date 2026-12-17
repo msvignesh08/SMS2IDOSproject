@@ -8,4 +8,4 @@ os.environ.setdefault("SMS2_BACKUP_DIR", "/tmp/sms2-data/backups")
 from mangum import Mangum
 from app.main import app
 
-handler = Mangum(app, lifespan="off")
+handler = Mangum(app, lifespan="auto")
