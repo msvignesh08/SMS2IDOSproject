@@ -11,6 +11,9 @@ _required = ("SMS2_DATABASE_URL", "SMS2_S3_BUCKET")
 _missing = [name for name in _required if not (os.environ.get(name) or "").strip()]
 if _missing:
     raise RuntimeError("Missing import-worker configuration: " + ", ".join(_missing))
+if not os.environ["SMS2_DATABASE_URL"].startswith(
+        ("postgres://", "postgresql://", "postgresql+psycopg://")):
+    raise RuntimeError("SMS2_DATABASE_URL must point to durable PostgreSQL; SQLite is not supported in Lambda.")
 
 
 def handler(event, context):
