@@ -25,7 +25,8 @@ def _key(key: str) -> str:
 
 def upload_file(path: str, key: str) -> None:
     if enabled():
-        _client().upload_file(path, os.environ["SMS2_S3_BUCKET"], _key(key))
+        _client().upload_file(path, os.environ["SMS2_S3_BUCKET"], _key(key),
+                          ExtraArgs={"ServerSideEncryption": "AES256"})
 
 
 def download_file(key: str, path: str) -> bool:
@@ -59,3 +60,28 @@ def local_copy(key: str, path: str) -> bool:
     if os.path.isfile(path):
         return True
     return download_file(key, path)
+
+
+
+def presigned_upload_url(key: str, content_type: str = "application/octet-stream",
+                         expires_seconds: int = 900) -> str:
+    if not enabled():
+        raise RuntimeError("S3 object storage is not configured")
+    return _client().generate_presigned_url(
+        "put_object",
+        Params={"Bucket": os.environ["SMS2_S3_BUCKET"], "Key": _key(key),
+                "ContentType": content_type, "ServerSideEncryption": "AES256"},
+        ExpiresIn=expires_seconds)
+
+
+def object_size(key: str) -> int | None:
+    if not enabled():
+        return None
+    from botocore.exceptions import ClientError
+    try:
+        head = _client().head_object(Bucket=os.environ["SMS2_S3_BUCKET"], Key=_key(key))
+        return int(head["ContentLength"])
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise
