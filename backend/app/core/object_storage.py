@@ -70,7 +70,7 @@ def presigned_upload_url(key: str, content_type: str = "application/octet-stream
     return _client().generate_presigned_url(
         "put_object",
         Params={"Bucket": os.environ["SMS2_S3_BUCKET"], "Key": _key(key),
-                "ContentType": content_type, "ServerSideEncryption": "AES256"},
+                "ContentType": content_type},
         ExpiresIn=expires_seconds)
 
 
