@@ -3252,8 +3252,15 @@ async function adminBackup(body) {
     // Shown when the database is empty but snapshots exist on the server.
     // It only OFFERS: restoring automatically would overwrite a legitimately
     // new plant on its first day and hide whatever caused the loss.
+    const managed = st?.managed_by_provider === true;
     const rec = st?.recovery;
-    $("#bk-failsafe").innerHTML = rec?.recoverable ? `
+    $("#bk-failsafe").innerHTML = managed ? `
+      <div class="finding warning bk-alert">
+        <b>managed database</b>
+        <div><b>PostgreSQL backups are managed outside this application.</b>
+        Configure automated backups and point-in-time recovery with your database provider,
+        then test a restore. Lambda's temporary disk is not used as a database backup.</div>
+      </div>` : rec?.recoverable ? `
       <div class="finding error bk-alert">
         <b>recovery</b>
         <div><b>This database is empty, but ${rec.snapshots} backup(s) are on the server.</b>
@@ -3265,7 +3272,7 @@ async function adminBackup(body) {
 
     // ── 7-day off-server reminder ────────────────────────────────────────
     const rem = st?.reminder;
-    $("#bk-remind").innerHTML = rem?.due ? `
+    $("#bk-remind").innerHTML = !managed && rem?.due ? `
       <div class="finding warning bk-alert">
         <b>reminder</b>
         <div><b>Save a copy off this server.</b>
@@ -3285,7 +3292,7 @@ async function adminBackup(body) {
         <td><button class="btn small" onclick="download('/api/admin/backup/${esc(b.filename)}/download','${esc(b.filename)}')">⬇ Save to PC</button></td>
         <td><button class="btn small" data-restore="${esc(b.filename)}">Restore</button></td>
       </tr>`).join("")}
-      </tbody></table>` : `<div class="empty">No backups yet.</div>`;
+      </tbody></table>` : `<div class="empty">${managed ? "Database backups are managed by the PostgreSQL provider." : "No backups yet."}</div>`;
 
     $$("#bk-list [data-restore]").forEach(b =>
       b.onclick = () => restoreDialog({serverFile: b.dataset.restore}));
@@ -3298,14 +3305,13 @@ async function adminBackup(body) {
     <div class="card glass">
       <h3>Business continuity — backups</h3>
       <div class="small muted" style="margin-bottom:var(--sp-3)">
-        A snapshot is taken automatically every 3 days and whenever you ask.
-        Set <code>SMS2_BACKUP_PASSPHRASE</code> on the server and every backup is
-        encrypted (AES-256). Keep at least one copy off this machine — and test a
-        restore now and then, because an untested backup is only a hope.
+        ${managed
+          ? "This serverless deployment uses PostgreSQL. Configure automated backups and point-in-time recovery with the database provider; restore operations must also be performed there."
+          : "A snapshot is taken automatically every 3 days and whenever you ask. Set SMS2_BACKUP_PASSPHRASE on the server to encrypt backups. Keep at least one copy off this machine and test restores regularly."}
       </div>
       <div class="row">
-        <button class="btn primary" id="bk-go">Create backup now</button>
-        <button class="btn" id="bk-restore-file">⭯ Restore from a file…</button>
+        <button class="btn primary" id="bk-go" ${managed ? "disabled" : ""}>${managed ? "Managed by database provider" : "Create backup now"}</button>
+        <button class="btn" id="bk-restore-file" ${managed ? "disabled" : ""}>${managed ? "Restore via database provider" : "⭯ Restore from a file…"}</button>
       </div>
       <div id="bk-list" class="sec"></div>
     </div>
@@ -3336,6 +3342,10 @@ async function adminBackup(body) {
   };
 
   const drop = $("#bk-drop"), input = $("#bk-file");
+  if (managed) {
+    $("#bk-drop").style.display = "none";
+    $("#bk-restore-file").style.display = "none";
+  }
   const pick = () => input.click();
   $("#bk-restore-file").onclick = pick;
   drop.onclick = pick;
