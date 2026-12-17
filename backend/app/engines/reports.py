@@ -13,6 +13,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from .. import models as M
 from ..core import plant_time
 from ..core.config import DATA_DIR
+from ..core import object_storage
 from .stage_config import STAGE_DEFS, required_stages
 
 REPORT_DIR = os.path.join(DATA_DIR, "reports")
@@ -175,6 +176,7 @@ def export_daily_xlsx(db: Session, plant_day: date, user_name: str) -> str:
     fname = f"daily_{d['plant_day']}_{datetime.now():%H%M%S}.xlsx"
     path = os.path.join(REPORT_DIR, fname)
     wb.save(path)
+    object_storage.persist_local(path, f"reports/{os.path.basename(path)}")
     from .lifecycle import notify as _notify
     _notify(db, f"Report generated — daily {d['plant_day']}",
             f"By {user_name}. Archived permanently in the Report Library.",
@@ -227,6 +229,7 @@ def export_heat_xlsx(db: Session, heat: M.Heat, user_name: str) -> str:
     fname = f"heat_{d['heat_no']}_{datetime.now():%H%M%S}.xlsx"
     path = os.path.join(REPORT_DIR, fname)
     wb.save(path)
+    object_storage.persist_local(path, f"reports/{os.path.basename(path)}")
     from .lifecycle import notify as _notify
     _notify(db, f"Report generated — heat {d['heat_no']}",
             f"By {user_name}. Archived permanently in the Report Library.",
@@ -341,6 +344,7 @@ def export_range_xlsx(db: Session, d0: date, d1: date, user_name: str) -> str:
     fname = f"production_{d['from']}_to_{d['to']}_{datetime.now():%H%M%S}.xlsx"
     path = os.path.join(REPORT_DIR, fname)
     wb.save(path)
+    object_storage.persist_local(path, f"reports/{os.path.basename(path)}")
     from .lifecycle import notify as _notify
     _notify(db, f"Report generated - production {d['from']} to {d['to']}",
             f"By {user_name}. {t['heats']} heats. Archived in the Report Library.",
@@ -409,6 +413,7 @@ def export_audit_xlsx(db: Session, d0: date, d1: date, user_name: str,
     fname = f"audit_{days[0]}_to_{days[-1]}_{datetime.now():%H%M%S}.xlsx"
     path = os.path.join(REPORT_DIR, fname)
     wb.save(path)
+    object_storage.persist_local(path, f"reports/{os.path.basename(path)}")
     db.add(M.ReportArchive(kind="audit", ref=f"{days[0]}..{days[-1]}", fmt="xlsx",
                            filename=fname, generated_by=user_name))
     return path
