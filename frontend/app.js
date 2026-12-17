@@ -34,6 +34,9 @@ const nowLocalISO = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
+const API_BASE_URL = "https://sms2idosproject.backend.amplify.app";
+const apiUrl = path => new URL(path, API_BASE_URL).toString();
+
 const S = {           // app state
   token: localStorage.getItem("sms2_token") || null,
   user: null, plant: null,
@@ -45,7 +48,7 @@ async function api(method, path, body) {
   const opts = {method, headers: {"Content-Type": "application/json"}};
   if (S.token) opts.headers["Authorization"] = "Bearer " + S.token;
   if (body !== undefined) opts.body = JSON.stringify(body);
-  const r = await fetch(path, opts);
+  const r = await fetch(apiUrl(path), opts);
   if (r.status === 401) {
     // "Session expired" may only appear for a genuine session problem —
     // never for a failed sign-in or recovery request (Login Page Law).
@@ -72,7 +75,7 @@ const DEL = p => api("DELETE", p);
 
 async function download(path, fallbackName) {
   try {
-    const r = await fetch(path, {headers: {"Authorization": "Bearer " + S.token}});
+    const r = await fetch(apiUrl(path), {headers: {"Authorization": "Bearer " + S.token}});
     if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(d?.detail || "Download failed"); }
     const blob = await r.blob();
     const cd = r.headers.get("Content-Disposition") || "";
@@ -207,7 +210,7 @@ async function boot() {
   installContentProtection();
   wire("#contact-admin-btn", "click", contactAdminDialog);
 
-  fetch("/health").then(r => r.json()).then(h =>
+  fetch(apiUrl("/health")).then(r => r.json()).then(h =>
     $("#login-plant").textContent = `${h.app} v${h.version} · server online`).catch(() => {});
 
   if (S.token) {
@@ -3380,7 +3383,7 @@ function restoreDialog(opts) {
       try {
         let blob = opts.file;
         if (!blob) {           // restoring one that already lives on the server
-          const r = await fetch(`/api/admin/backup/${encodeURIComponent(opts.serverFile)}/download`,
+          const r = await fetch(apiUrl(`/api/admin/backup/${encodeURIComponent(opts.serverFile)}/download`),
                                 {headers: {Authorization: "Bearer " + S.token}});
           if (!r.ok) throw new Error("Could not read that backup from the server");
           blob = new File([await r.blob()], opts.serverFile);
@@ -3389,7 +3392,7 @@ function restoreDialog(opts) {
         fd.append("file", blob, name);
         fd.append("reauth_password", auth);
         fd.append("passphrase", enc ? ($("#rs-pass", m)?.value || "") : "");
-        const res = await fetch("/api/admin/backup/restore",
+        const res = await fetch(apiUrl("/api/admin/backup/restore"),
           {method: "POST", headers: {Authorization: "Bearer " + S.token}, body: fd});
         const out = await res.json();
         if (!res.ok) throw new Error(out.detail || "Restore failed");
@@ -4475,7 +4478,7 @@ async function impUpload() {
   try {
     const fd = new FormData();
     fd.append("file", f);
-    const r = await fetch("/api/imports/upload",
+    const r = await fetch(apiUrl("/api/imports/upload"),
       {method: "POST", headers: {Authorization: `Bearer ${S.token}`}, body: fd});
     /* Read the body as TEXT first. A server that was killed mid-reply — out of
        memory, or cut off by a proxy timeout — sends an empty or truncated

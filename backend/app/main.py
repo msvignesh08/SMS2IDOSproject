@@ -5,6 +5,7 @@ Serves the API under /api and the SMS-2 web application at /.
 """
 import os
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from .core.database import Base, engine, SessionLocal
@@ -14,6 +15,16 @@ from .seed import seed
 from .routers import auth, heats, dashboard, reports, admin, ai, imports
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, description=APP_MOTTO)
+
+# The SPA is hosted separately on AWS Amplify. Permit that exact origin to call
+# this API; do not use wildcard origins for an authenticated production app.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://sms2idosproject.amplify.app"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 app.include_router(auth.router)
 app.include_router(heats.router)
