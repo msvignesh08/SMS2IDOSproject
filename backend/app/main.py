@@ -18,9 +18,16 @@ app = FastAPI(title=APP_NAME, version=APP_VERSION, description=APP_MOTTO)
 
 # The SPA is hosted separately on AWS Amplify. Permit that exact origin to call
 # this API; do not use wildcard origins for an authenticated production app.
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "SMS2_CORS_ORIGINS", "https://sms2idosproject.amplify.app"
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://sms2idosproject.amplify.app"],
+    allow_origins=_cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -91,8 +98,9 @@ def startup():
         db.close()
 
 
-FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+_DEFAULT_FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "frontend")
+FRONTEND = os.environ.get("SMS2_FRONTEND_DIR", _DEFAULT_FRONTEND)
 
 app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
