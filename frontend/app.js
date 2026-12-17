@@ -3242,6 +3242,8 @@ async function adminSettings(body) {
 }
 
 async function adminBackup(body) {
+  const initialStatus = await GET("/api/admin/backup/status").catch(() => null);
+  const managed = initialStatus?.managed_by_provider === true;
   const render = async () => {
     const [list, st] = await Promise.all([
       GET("/api/admin/backup/list"),
@@ -3252,7 +3254,6 @@ async function adminBackup(body) {
     // Shown when the database is empty but snapshots exist on the server.
     // It only OFFERS: restoring automatically would overwrite a legitimately
     // new plant on its first day and hide whatever caused the loss.
-    const managed = st?.managed_by_provider === true;
     const rec = st?.recovery;
     $("#bk-failsafe").innerHTML = managed ? `
       <div class="finding warning bk-alert">
