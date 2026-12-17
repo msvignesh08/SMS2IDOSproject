@@ -10,7 +10,21 @@ Do not configure Lambda to use SQLite. Lambda's `/tmp` is a temporary cache, not
 
 Create these resources in one AWS Region:
 
-1. **S3 bucket** for application objects. Keep Block Public Access enabled, enable default server-side encryption (SSE-S3 or SSE-KMS), and enable versioning if the retention/cost trade-off is acceptable. Do not make the bucket public.
+1. **S3 bucket** for application objects. Keep Block Public Access enabled, enable default server-side encryption (SSE-S3 or SSE-KMS), and enable versioning if the retention/cost trade-off is acceptable. Do not make the bucket public. Set bucket default encryption to SSE-S3 (or configure your chosen KMS policy consistently). Add this S3 CORS rule, replacing the origin with the exact Amplify HTTPS domain:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://YOUR_BRANCH.YOUR_APP_ID.amplifyapp.com"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+```
+
+This CORS rule is required for the browser's short-lived presigned workbook upload; it does not make the bucket public.
 2. **SQS standard queue** for import analysis and a dead-letter queue. Configure a redrive policy (for example, 3 receives) and a visibility timeout longer than the worker Lambda timeout.
 3. **PostgreSQL database** reachable from Lambda. A third-party free PostgreSQL provider can reduce cost, but it is not an AWS-managed durability guarantee. Use its pooled connection URL where available.
 4. **Two Lambda functions** from the same deployment ZIP:
