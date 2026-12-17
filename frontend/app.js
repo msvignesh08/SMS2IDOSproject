@@ -34,8 +34,13 @@ const nowLocalISO = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-const API_BASE_URL = "https://sms2idosproject.backend.amplify.app";
-const apiUrl = path => new URL(path, API_BASE_URL).toString();
+const API_BASE_URL = String(window.SMS2_API_BASE_URL || "").trim().replace(/\/+$/, "");
+const apiUrl = path => {
+  if (!API_BASE_URL || API_BASE_URL.includes("YOUR_LAMBDA_FUNCTION_URL")) {
+    throw new Error("SMS2 API URL is not configured. Set it in frontend/api-config.js after deploying the AWS Lambda backend.");
+  }
+  return new URL(path, API_BASE_URL + "/").toString();
+};
 
 const S = {           // app state
   token: localStorage.getItem("sms2_token") || null,
