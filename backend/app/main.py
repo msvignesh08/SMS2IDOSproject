@@ -5,6 +5,7 @@ Serves the API under /api and the SMS-2 web application at /.
 """
 import os
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from .core.database import Base, engine, SessionLocal
@@ -14,6 +15,14 @@ from .seed import seed
 from .routers import auth, heats, dashboard, reports, admin, ai, imports
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, description=APP_MOTTO)
+
+# Cross-origin browser access is needed when Amplify Hosting and API Gateway
+# use different domains. Keep the allow-list explicit; never use wildcard.
+_cors_origins = [v.strip() for v in os.environ.get("SMS2_CORS_ORIGINS", "").split(",") if v.strip()]
+if _cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=_cors_origins,
+                       allow_credentials=False, allow_methods=["*"],
+                       allow_headers=["Authorization", "Content-Type"])
 
 app.include_router(auth.router)
 app.include_router(heats.router)
