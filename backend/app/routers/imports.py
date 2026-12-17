@@ -206,7 +206,7 @@ def create_upload_url(body: UploadInit,
     db.refresh(b)
     key = f"{S3_PREFIX}/batch_{b.id}.xlsx"
     try:
-        signed = object_storage.presigned_upload_post(key, max_bytes=MAX_BYTES)
+        signed = object_storage.presigned_upload_post(key, max_bytes=MAX_BYTES + (1 << 20))
     except Exception:
         db.delete(b)
         db.commit()
