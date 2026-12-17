@@ -14,7 +14,7 @@ This is a FastAPI application with a vanilla-JavaScript frontend. Amplify Hostin
 
 ## Lambda package
 
-Build from `backend/` in a Linux-compatible Python 3.12 environment. Install `requirements-lambda.txt` into the deployment package and include the `app/` package plus `lambda_handler.py` at the ZIP root. Configure Lambda handler as `lambda_handler.handler` and use an API Gateway HTTP API with Lambda proxy integration and a `$default` route. Set `SMS2_DATABASE_URL` to a managed PostgreSQL connection string and `SMS2_PLANT_TZ` to the plant IANA timezone.
+Build from `backend/` in a Linux-compatible Python 3.12 environment. Install `requirements-lambda.txt` into the deployment package and include the `app/` package plus `lambda_handler.py` at the ZIP root. Configure Lambda handler as `lambda_handler.handler` and use an API Gateway HTTP API with Lambda proxy integration and a `$default` route. Set `SMS2_DATABASE_URL` to a managed PostgreSQL connection string, `SMS2_PLANT_TZ` to the plant IANA timezone, and `SMS2_CORS_ORIGINS` to the exact Amplify domain (for example `https://main.xxxxx.amplifyapp.com`, without a trailing slash).
 
 Do not use the default SQLite database in Lambda: `/tmp` is temporary and is not durable. Keep secrets in Lambda environment variables or a secret manager, never in Git.
 
