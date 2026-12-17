@@ -27,7 +27,7 @@ jobs:
       - name: Import the FastAPI Lambda application
         env:
           AWS_LAMBDA_FUNCTION_NAME: ci-test
-          SMS2_DATABASE_URL: sqlite:////tmp/sms2-ci-test.db
+          SMS2_DATABASE_URL: postgresql+psycopg://ci:ci@127.0.0.1:5432/ci
           SMS2_CORS_ORIGINS: https://example.com
           SMS2_ADMIN_PASSWORD: ci-test-admin-password
           SMS2_SEED_PASSWORD: ci-test-user-password
