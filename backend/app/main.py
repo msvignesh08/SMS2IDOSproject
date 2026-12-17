@@ -66,25 +66,26 @@ def startup():
             except Exception as e:
                 db.rollback()
                 print(f"SMS-2: history backfill failed (non-fatal): {e}")
-        # Business continuity: take a snapshot if the last one is older than
-        # the schedule. Wrapped because a failed backup must NEVER stop the
-        # plant from coming up — production continuity outranks housekeeping.
-        try:
-            from .engines import backup as BK
-            r = BK.maybe_auto_backup(db)
-            if r and r.get("ok"):
-                print(f"SMS-2: scheduled backup written — {r['filename']}"
-                      + (" (encrypted)" if r.get("encrypted") else ""))
-            chk = BK.recovery_check(db)
-            if chk.get("recoverable"):
-                # Reported, never acted on automatically: silently restoring
-                # would overwrite a legitimately new plant on its first day
-                # and hide whatever caused the loss. A human decides.
-                print("SMS-2: database is EMPTY but "
-                      f"{chk['snapshots']} backup(s) exist — recovery is offered "
-                      "in Admin → Backup.")
-        except Exception as e:
-            print(f"SMS-2: backup subsystem unavailable (non-fatal): {e}")
+        # The application backup engine is SQLite-specific. In Lambda the
+        # durable database is managed PostgreSQL; its provider's automated
+        # backups/PITR are the source of truth. Never snapshot /tmp and imply
+        # that it protects a PostgreSQL database.
+        if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+            print("SMS-2: Lambda deployment — database backups are managed by the PostgreSQL provider.")
+        else:
+            try:
+                from .engines import backup as BK
+                r = BK.maybe_auto_backup(db)
+                if r and r.get("ok"):
+                    print(f"SMS-2: scheduled backup written — {r['filename']}"
+                          + (" (encrypted)" if r.get("encrypted") else ""))
+                chk = BK.recovery_check(db)
+                if chk.get("recoverable"):
+                    print("SMS-2: database is EMPTY but "
+                          f"{chk['snapshots']} backup(s) exist — recovery is offered "
+                          "in Admin → Backup.")
+            except Exception as e:
+                print(f"SMS-2: backup subsystem unavailable (non-fatal): {e}")
     finally:
         db.close()
 
