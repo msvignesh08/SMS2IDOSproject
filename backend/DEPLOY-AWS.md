@@ -76,8 +76,8 @@ Set the same `SMS2_DATABASE_URL`, `SMS2_S3_BUCKET`, `SMS2_S3_PREFIX`, `SMS2_DATA
 
 Use execution roles, not access keys in environment variables.
 
-- API Lambda: `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` limited to `arn:aws:s3:::YOUR_BUCKET/sms2idos/*`; `sqs:SendMessage` limited to the import queue; CloudWatch Logs permissions.
-- Worker Lambda: `s3:GetObject` and `s3:PutObject` limited to the same object prefix; CloudWatch Logs permissions.
+- API Lambda: `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` limited to `arn:aws:s3:::YOUR_BUCKET/sms2idos/*`; `s3:ListBucket` on the bucket with an `s3:prefix` condition for `sms2idos/*`; `sqs:SendMessage` limited to the import queue; CloudWatch Logs permissions.
+- Worker Lambda: `s3:GetObject` and `s3:PutObject` limited to the same object prefix, plus `s3:ListBucket` with the same prefix condition; CloudWatch Logs permissions. The bucket-list permission lets S3 distinguish a missing staged object (404) from an access-denied response (403) when the app checks whether an import cache exists.
 - SQS event source mapping: grant the worker role the receive/delete/get-attributes permissions required by Lambda's SQS integration.
 - Do not grant public bucket access or broad `s3:*` permissions.
 
