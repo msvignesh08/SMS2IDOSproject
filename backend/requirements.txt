@@ -3,20 +3,9 @@ uvicorn[standard]>=0.29
 sqlalchemy>=2.0
 openpyxl>=3.1
 python-multipart>=0.0.9
-# PostgreSQL drivers. SQLAlchemy 2.1 defaults postgresql:// URLs to Psycopg 3,
-# while SQLAlchemy 2.0 defaults to Psycopg 2. Install both so existing
-# postgresql+psycopg2 URLs remain supported and either SQLAlchemy generation
-# can connect without changing the dependency list.
+# Psycopg 3 is used by the Cloudflare Container to connect to Neon PostgreSQL.
 psycopg[binary]>=3.2,<4
-psycopg2-binary>=2.9
-# Claude API client for the AI Production Engineer's reasoning layer. Optional
-# at runtime: with no ANTHROPIC_API_KEY the app never imports it and falls back
-# to the deterministic insights engine, which is what an offline plant gets.
+# Claude API client for the AI Production Engineer's optional reasoning layer.
 anthropic>=0.70
-# IANA time-zone database. Ships with most Linux images but NOT with Windows
-# or slim containers; without it SMS2_PLANT_TZ cannot be resolved and the
-# shift engine silently falls back to the server's own clock.
+# IANA time-zone database for the configured plant clock.
 tzdata>=2024.1
-
-# ASGI adapter for AWS Lambda Function URLs / API Gateway HTTP API.
-mangum>=0.19,<1
