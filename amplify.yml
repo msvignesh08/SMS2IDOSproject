@@ -9,6 +9,9 @@ frontend:
     build:
       commands:
         - echo "SMS2IDOS is a zero-build static frontend"
+        - mkdir -p frontend/static
+        - cp frontend/app.css frontend/static/app.css
+        - cp frontend/app.js frontend/static/app.js
         - |
           if [ -n "$SMS2_API_BASE_URL" ]; then
             printf 'window.SMS2_API_BASE = "%s";\n' "$SMS2_API_BASE_URL" > frontend/runtime-config.js
