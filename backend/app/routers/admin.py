@@ -435,6 +435,8 @@ def backup(user: M.User = Depends(require_perm("admin")), db: DBSession = Depend
     deploy/backup.sh, where a restore test recovered 13 of 16 heats. Both now
     go through the one engine, which uses SQLite's online backup API.
     """
+    if not BK.sqlite_path():
+        raise HTTPException(409, "This deployment uses PostgreSQL. Configure and manage backups/PITR with the database provider; Lambda disk snapshots are not durable.")
     r = BK.create_snapshot(db, reason=f"manual · {user.name}")
     if not r.get("ok"):
         raise HTTPException(400, r.get("error", "Backup failed"))
@@ -449,6 +451,8 @@ def backup(user: M.User = Depends(require_perm("admin")), db: DBSession = Depend
 
 @router.get("/backup/list")
 def backups(user: M.User = Depends(require_perm("admin"))):
+    if not BK.sqlite_path():
+        return []
     return [{"filename": s["filename"], "size_kb": round(s["bytes"] / 1024, 1),
              "at": s["at"], "encrypted": s["encrypted"]}
             for s in BK.list_snapshots()]
@@ -459,7 +463,16 @@ def backup_status(user: M.User = Depends(require_perm("admin")),
                   db: DBSession = Depends(get_db)):
     """Drives the 7-day 'save a copy off the server' reminder and the
     failsafe banner. Read-only — it never restores anything by itself."""
-    return {"reminder": BK.download_reminder(db),
+    if not BK.sqlite_path():
+        return {"managed_by_provider": True,
+                "provider_backup_note": "PostgreSQL backups and point-in-time recovery must be configured with the database provider.",
+                "reminder": {"due": False, "never": False, "days_since": None,
+                             "every_days": BK.REMIND_DOWNLOAD_EVERY_DAYS},
+                "recovery": {"heats": db.query(M.Heat).count(), "snapshots": 0,
+                             "latest": None, "recoverable": False},
+                "auto_every_days": None, "encryption_on": False}
+    return {"managed_by_provider": False,
+            "reminder": BK.download_reminder(db),
             "recovery": BK.recovery_check(db),
             "auto_every_days": BK.AUTO_BACKUP_EVERY_DAYS,
             "encryption_on": bool(os.environ.get("SMS2_BACKUP_PASSPHRASE"))}
