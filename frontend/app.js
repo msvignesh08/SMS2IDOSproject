@@ -4494,10 +4494,11 @@ async function impUpload() {
       const init = await POST("/api/imports/upload-url",
         {filename: f.name, size_bytes: f.size});
       $("#imp-prog").textContent = `Uploading ${f.name} directly to secure storage…`;
-      const put = await fetch(init.url, {
-        method: "PUT", headers: {"Content-Type": init.content_type}, body: f
-      });
-      if (!put.ok) throw new Error(`Secure upload failed (HTTP ${put.status}). Check the S3 bucket CORS rule.`);
+      const s3Form = new FormData();
+      Object.entries(init.fields || {}).forEach(([key, value]) => s3Form.append(key, value));
+      s3Form.append("file", f, f.name);
+      const put = await fetch(init.url, {method: "POST", body: s3Form});
+      if (!put.ok) throw new Error(`Secure upload failed (HTTP ${put.status}). Check the S3 bucket CORS rule or upload policy.`);
       d = await POST(`/api/imports/${init.id}/complete`, {});
     } else {
       const fd = new FormData();
