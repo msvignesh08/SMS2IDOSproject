@@ -16,13 +16,11 @@ from .routers import auth, heats, dashboard, reports, admin, ai, imports
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, description=APP_MOTTO)
 
-# The SPA is hosted separately on AWS Amplify. Permit that exact origin to call
-# this API; do not use wildcard origins for an authenticated production app.
+# Cloudflare serves the SPA and API on one origin. CORS is disabled by
+# default; an explicit allow-list can be supplied for a separate trusted UI.
 _cors_origins = [
     origin.strip()
-    for origin in os.environ.get(
-        "SMS2_CORS_ORIGINS", "https://sms2idosproject.amplify.app"
-    ).split(",")
+    for origin in os.environ.get("SMS2_CORS_ORIGINS", "").split(",")
     if origin.strip()
 ]
 app.add_middleware(
