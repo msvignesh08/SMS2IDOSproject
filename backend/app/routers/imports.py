@@ -206,12 +206,12 @@ def create_upload_url(body: UploadInit,
     db.refresh(b)
     key = f"{S3_PREFIX}/batch_{b.id}.xlsx"
     try:
-        url = object_storage.presigned_upload_url(key)
+        signed = object_storage.presigned_upload_post(key, max_bytes=MAX_BYTES)
     except Exception:
         db.delete(b)
         db.commit()
         raise HTTPException(503, "Could not prepare secure workbook upload.")
-    return {"id": b.id, "url": url, "content_type": "application/octet-stream",
+    return {"id": b.id, "url": signed["url"], "fields": signed["fields"],
             "expires_seconds": 900}
 
 
