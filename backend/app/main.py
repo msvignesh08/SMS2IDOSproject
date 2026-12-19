@@ -127,3 +127,8 @@ def health():
             "plant_day": m.plant_day.isoformat(), "shift": m.shift,
             "plant_time": m.at.isoformat(sep=" "),
             "plant_tz": pt._TZ_NAME or "server local time"}
+
+
+# Serve root-relative frontend assets (app.css, app.js, api-config.js, etc.).
+# Keep this catch-all mount last so API routes and /health take precedence.
+app.mount("/", StaticFiles(directory=FRONTEND), name="frontend-assets")
