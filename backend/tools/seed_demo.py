@@ -18,7 +18,7 @@ Coverage
 
 How it works
 ------------
-Everything is driven through the REAL HTTP API, exactly as an operator would:
+Every heat is created through the REAL HTTP API, exactly as an operator would:
 validation, stage gating, the route laws, the three-level approval chain and
 the audit trail are all genuinely exercised. Nothing is written straight to the
 tables, so the result cannot contain a state the application itself would
@@ -29,8 +29,8 @@ the constitutional clock at creation time (`lifecycle.create_heat`), and the
 API has no backdating parameter — correctly, because production data should
 never claim to have happened on a day it did not. So historical heats are
 created normally and then their day/shift stamps are shifted afterwards,
-directly in SQLite, purely so the trend charts have a history to draw. That
-step is clearly isolated in `backdate()` below and touches nothing else.
+in SQLite for local runs or in Neon for remote runs, purely so the trend charts
+have a history to draw. Only plant-day and shift stamps are changed.
 
 Usage
 -----
@@ -42,11 +42,9 @@ Run it on a FRESH database (delete data/sms2_idos.db*, restart the server).
 The smoke test rotates OP001's password, so a database it has touched will
 fail here — that is expected, not a bug.
 
-Against a REMOTE target it: asks before writing anything, never assumes the
-published demo passwords (env var SMS2_SEED_PASSWORD, else a getpass prompt),
-and SKIPS backdating — `backdate()` edits the local SQLite file, so running it
-against a remote server would rewrite the wrong database. Every heat therefore
-lands on today; multi-day history is a local-only feature.
+Against a REMOTE target, supply SMS2_SEED_PASSWORD and SMS2_DATABASE_URL.
+Remote demo heats are created through the API, then their plant-day and shift
+stamps are backdated in Neon. The database URL is never printed.
 """
 from __future__ import annotations
 
@@ -61,6 +59,8 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
+
+from sqlalchemy import create_engine, text
 
 BASE = "http://127.0.0.1:8020"
 DB = Path(__file__).resolve().parent.parent / "data" / "sms2_idos.db"
@@ -299,6 +299,36 @@ def drive_heat(tok, spec, masters, log):
 
 
 # ─────────────────── plant-day backdating (see module docstring) ───────────────────
+def backdate_remote(rows, database_url: str):
+    """Backdate only plant-day and shift fields for the demo heats in Neon."""
+    url = database_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if not url.startswith("postgresql+psycopg://"):
+        raise SystemExit("SMS2_DATABASE_URL must be a PostgreSQL URL.")
+    engine = create_engine(url, pool_pre_ping=True, connect_args={"sslmode": "require"})
+    count = 0
+    try:
+        with engine.begin() as conn:
+            for heat_no, day, shift in rows:
+                params = {"day": day, "shift": shift, "heat_no": heat_no}
+                result = conn.execute(
+                    text("UPDATE heats SET plant_day=:day, shift=:shift WHERE heat_no=:heat_no"), params
+                )
+                if result.rowcount != 1:
+                    raise RuntimeError(f"Expected one heat row for {heat_no}; updated {result.rowcount}.")
+                conn.execute(
+                    text("UPDATE stage_records SET plant_day=:day, shift=:shift "
+                         "WHERE heat_id=(SELECT id FROM heats WHERE heat_no=:heat_no)"), params
+                )
+                count += 1
+    finally:
+        engine.dispose()
+    return count
+
+
 def backdate(rows):
     """Shift day/shift stamps so the demo set spans a real history.
 
@@ -326,7 +356,7 @@ def backdate(rows):
 
 
 # ─────────────────────────── the plan ───────────────────────────
-def build_plan(days: int):
+def build_plan(days: int, one_per_day: bool = False):
     """A spread of heats covering every route, shift, grade and end-state."""
     grades = ["Fe500D", "Fe500D", "Fe550D", "IS2062", "E250BR", "SAE1018", "Fe500D", "IS2062"]
     engineers = ["R. Sharma", "K. Patnaik", "S. Mishra", "A. Behera", "M. Nayak"]
@@ -343,7 +373,7 @@ def build_plan(days: int):
     # ── History: completed, locked heats spread across the window ──
     for i in range(days - 1, 0, -1):
         day = today - timedelta(days=i)
-        for j in range(random.randint(1, 3)):
+        for j in range(1 if one_per_day else random.randint(1, 3)):
             k = len(plan)
             dl = []
             if random.random() < 0.55:
@@ -401,6 +431,7 @@ def main():
     ap.add_argument("--url", default=BASE,
                     help="target server (default %(default)s). Point this at a "
                          "deployment to populate it, e.g. https://your-app.onrender.com")
+    ap.add_argument("--database-url", default=os.environ.get("SMS2_DATABASE_URL", ""))
     ap.add_argument("--yes", action="store_true",
                     help="skip the confirmation prompt for a remote target")
     args = ap.parse_args()
@@ -409,6 +440,10 @@ def main():
     remote = not any(h in BASE for h in ("127.0.0.1", "localhost", "0.0.0.0"))
 
     print(f"SMS-2 IDOS — demo data generator  ({BASE})\n")
+    if args.days < 1 or args.days > 730:
+        raise SystemExit("--days must be between 1 and 730.")
+    if remote and not args.database_url.strip():
+        raise SystemExit("Remote seeding requires SMS2_DATABASE_URL; no records were created.")
 
     # ── Credentials ────────────────────────────────────────────────────────
     # A deployment should NOT be running the published default passwords, so
@@ -418,11 +453,11 @@ def main():
     admin_pw = (os.environ.get("SMS2_ADMIN_PASSWORD") or "").strip()
     user_pw = (os.environ.get("SMS2_SEED_PASSWORD") or "").strip()
     if remote:
-        print("  target is REMOTE — this will create real records on that server.")
+        print("  target is REMOTE — this will create clearly labelled synthetic DEMO records.")
         if not user_pw:
             user_pw = getpass.getpass("  password for SE001/SI001/OP001/QE001: ").strip()
         if not args.yes:
-            print(f"\n  About to create ~38 heats spanning {args.days} plant days on:")
+            print(f"\n  About to create approximately {args.days + 10} demo heats spanning {args.days} plant days on:")
             print(f"      {BASE}")
             if input("  Type 'yes' to continue: ").strip().lower() != "yes":
                 raise SystemExit("  Cancelled — nothing was written.\n")
@@ -437,7 +472,7 @@ def main():
     print(f"  masters: {len(masters['grades'])} grades, {len(masters['materials'])} materials, "
           f"{len(masters['delay_reasons'])} delay reasons")
 
-    plan = build_plan(args.days)
+    plan = build_plan(args.days, one_per_day=remote)
     print(f"  plan   : {len(plan)} heats across {args.days} plant days\n")
 
     made, hist = [], []
@@ -465,18 +500,14 @@ def main():
 
     if hist:
         if remote:
-            # backdate() edits the LOCAL SQLite file directly. Against a remote
-            # target that would silently rewrite the wrong database — the one on
-            # this machine — while the server's data stayed untouched. Skip it.
-            print(f"\n  ! {len(hist)} heats could not be backdated: the plant day is")
-            print("    stamped by the server's clock and there is no API to change")
-            print("    it, so every heat lands on TODAY on a remote target.")
-            print("    History spanning several days only works locally.")
+            n = backdate_remote(hist, args.database_url)
+            print(f"  backdated {n} historical demo heats in Neon across the window")
         else:
             n = backdate(hist)
             print(f"  backdated {n} historical heats across the window")
 
     print(f"\nDone — {len(made)} heats created.")
+    print("All generated records are synthetic DEMO data, not plant production records.")
     print("Reload the dashboard; the trend, Pareto and audit report now have history.")
     print("NOTE: restart the server if the Gantt looks stale (SQLite WAL).")
 
