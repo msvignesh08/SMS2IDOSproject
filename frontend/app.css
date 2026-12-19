@@ -37,7 +37,7 @@
   --err-soft:rgba(229,72,77,.12);
   --info-soft:rgba(91,141,190,.12);
 
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",Roboto,"Noto Sans",sans-serif;
   --mono:ui-monospace,"Cascadia Mono","Consolas",monospace;
 
   /* ── RADIUS ───────────────────────────────────────────────────────────
@@ -2741,3 +2741,31 @@ body[data-theme="light"] .sg-ev.k-route_selected::before{
 /* Recovery/reminder banners sit above the card and must not be missable. */
 .bk-alert{margin-bottom:var(--sp-3)}
 .bk-alert b{flex:0 0 auto}
+
+
+/* Sidebar navigation: keep each label beneath its icon.
+   A later rail alignment rule changed anchors to flex containers but left
+   flex-direction at row, making labels run into the icon and outside the rail. */
+.rail a{
+  flex-direction:column;
+  flex:0 0 50px;
+  width:60px;
+  min-width:0;
+  height:50px;
+  padding:4px 2px;
+  gap:3px;
+  line-height:1;
+}
+.rail a span{
+  display:block;
+  width:100%;
+  max-width:100%;
+  margin-top:0;
+  font-size:9px;
+  line-height:1.1;
+  letter-spacing:.35px;
+  text-align:center;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:clip;
+}
