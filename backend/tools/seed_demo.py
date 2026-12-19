@@ -62,6 +62,8 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
+from sqlalchemy import create_engine, text
+
 BASE = "http://127.0.0.1:8020"
 DB = Path(__file__).resolve().parent.parent / "data" / "sms2_idos.db"
 random.seed(20260720)                      # reproducible demo data
@@ -356,7 +358,7 @@ def backdate(rows):
 
 
 # ─────────────────────────── the plan ───────────────────────────
-def build_plan(days: int):
+def build_plan(days: int, one_per_day: bool = False):
     """A spread of heats covering every route, shift, grade and end-state."""
     grades = ["Fe500D", "Fe500D", "Fe550D", "IS2062", "E250BR", "SAE1018", "Fe500D", "IS2062"]
     engineers = ["R. Sharma", "K. Patnaik", "S. Mishra", "A. Behera", "M. Nayak"]
@@ -373,7 +375,7 @@ def build_plan(days: int):
     # ── History: completed, locked heats spread across the window ──
     for i in range(days - 1, 0, -1):
         day = today - timedelta(days=i)
-        for j in range(random.randint(1, 3)):
+        for j in range(1 if one_per_day else random.randint(1, 3)):
             k = len(plan)
             dl = []
             if random.random() < 0.55:
@@ -431,6 +433,7 @@ def main():
     ap.add_argument("--url", default=BASE,
                     help="target server (default %(default)s). Point this at a "
                          "deployment to populate it, e.g. https://your-app.onrender.com")
+    ap.add_argument("--database-url", default=os.environ.get("SMS2_DATABASE_URL", ""))
     ap.add_argument("--yes", action="store_true",
                     help="skip the confirmation prompt for a remote target")
     args = ap.parse_args()
@@ -439,6 +442,10 @@ def main():
     remote = not any(h in BASE for h in ("127.0.0.1", "localhost", "0.0.0.0"))
 
     print(f"SMS-2 IDOS — demo data generator  ({BASE})\n")
+    if args.days < 1 or args.days > 730:
+        raise SystemExit("--days must be between 1 and 730.")
+    if remote and not args.database_url.strip():
+        raise SystemExit("Remote seeding requires SMS2_DATABASE_URL; no records were created.")
 
     # ── Credentials ────────────────────────────────────────────────────────
     # A deployment should NOT be running the published default passwords, so
@@ -467,7 +474,7 @@ def main():
     print(f"  masters: {len(masters['grades'])} grades, {len(masters['materials'])} materials, "
           f"{len(masters['delay_reasons'])} delay reasons")
 
-    plan = build_plan(args.days)
+    plan = build_plan(args.days, one_per_day=remote)
     print(f"  plan   : {len(plan)} heats across {args.days} plant days\n")
 
     made, hist = [], []
@@ -495,13 +502,8 @@ def main():
 
     if hist:
         if remote:
-            # backdate() edits the LOCAL SQLite file directly. Against a remote
-            # target that would silently rewrite the wrong database — the one on
-            # this machine — while the server's data stayed untouched. Skip it.
-            print(f"\n  ! {len(hist)} heats could not be backdated: the plant day is")
-            print("    stamped by the server's clock and there is no API to change")
-            print("    it, so every heat lands on TODAY on a remote target.")
-            print("    History spanning several days only works locally.")
+            n = backdate_remote(hist, args.database_url)
+            print(f"  backdated {n} historical demo heats in Neon across the window")
         else:
             n = backdate(hist)
             print(f"  backdated {n} historical heats across the window")
