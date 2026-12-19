@@ -1,13 +1,26 @@
-FROM public.ecr.aws/lambda/python:3.11
+FROM python:3.11-slim
 
-# Build from the repository root so the API and the separately hosted SPA
-# are both available to FastAPI's existing static-file mount.
-COPY backend/requirements.txt ${LAMBDA_TASK_ROOT}/requirements.txt
-RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    SMS2_FRONTEND_DIR=/app/frontend \
+    SMS2_REQUIRE_DATABASE_URL=1 \
+    SMS2_PLANT_TZ=Asia/Kolkata \
+    SMS2_CORS_ORIGINS="" \
+    SMS2_DATA_DIR=/tmp/sms2-data \
+    SMS2_BACKUP_DIR=/tmp/sms2-data/backups \
+    SMS2_DB_SSLMODE=require \
+    SMS2_DB_POOL_SIZE=1 \
+    SMS2_DB_MAX_OVERFLOW=0 \
+    SMS2_DB_POOL_RECYCLE=300
 
-COPY backend/app ${LAMBDA_TASK_ROOT}/app
-COPY frontend ${LAMBDA_TASK_ROOT}/frontend
+WORKDIR /app
 
-ENV SMS2_FRONTEND_DIR=/var/task/frontend
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
 
-CMD ["app.lambda_handler.handler"]
+COPY backend/app /app/app
+COPY frontend /app/frontend
+
+EXPOSE 8080
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
