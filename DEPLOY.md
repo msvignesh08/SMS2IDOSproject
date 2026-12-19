@@ -29,41 +29,42 @@ application. Use a host that runs a real web service instead.
 
 Sign in with the demo accounts from the README (`ADMIN` / `admin@123`).
 
-### Two things to expect on the free tier
+### Free-tier behaviour
 
-- **It sleeps.** After ~15 minutes with no traffic the instance shuts down.
-  The next visit takes ~30 seconds to wake it. This is normal.
-- **Data resets.** The free disk is ephemeral, so the SQLite database is
-  rebuilt on every deploy or restart. The app re-seeds masters and demo users
-  automatically, so it always comes back working — but production entries you
-  create will not survive a restart.
+- Render Free web services use 512 MB RAM, spin down after 15 minutes without
+  inbound traffic, and can take about a minute to wake.
+- Render Free has no persistent disk. Local uploaded files, caches and backup
+  artifacts can disappear when the service restarts, redeploys or spins down.
+- The workbook analysis has previously used around 280 MB at peak. Test with
+  representative files; the 512 MB free instance may not handle the largest
+  workbook reliably.
+- Render provides 750 free instance-hours per workspace per month. A service
+  kept awake all month can use nearly all of them.
 
-### Making data persist — PostgreSQL
+### Persistent database — use Neon, not Render Postgres
 
-**This is already set up.** `render.yaml` declares a PostgreSQL database
-(`sms2-db`) and wires `SMS2_DATABASE_URL` to it automatically, so deploying the
-blueprint creates both the web service and the database and connects them.
-Nothing to paste, and no way to paste the *External* URL by mistake.
+The Render Blueprint is configured to ask for an external Neon connection
+string. Use the existing Neon project if it is still active:
 
-The driver (`psycopg2-binary`) is in `requirements.txt`, and `config.py`
-normalises the `postgres://` scheme Render hands out — SQLAlchemy 2 removed
-that alias and would otherwise fail at start-up with an error that names the
-dialect rather than the cause.
+1. Open Neon → production branch → Connect.
+2. Select the pooled connection string for neondb.
+3. Paste it into the Render Blueprint's SMS2_DATABASE_URL prompt.
+4. Set SMS2_ADMIN_PASSWORD and SMS2_SEED_PASSWORD to different strong values.
 
-Leaving `SMS2_DATABASE_URL` blank still falls back to SQLite, which is the
-right choice for a throwaway demo.
+Do not create a Render Free Postgres database: Render's free database expires
+after 30 days. The Neon PostgreSQL database is external to Render and is the
+persistent store for application rows. The Render service is configured to
+refuse startup if SMS2_DATABASE_URL is missing, rather than silently creating
+an ephemeral SQLite database.
 
-> **The free database expires.** Render currently gives free PostgreSQL a
-> 30-day life. When it goes, the heats go with it. For the plant's real
-> deployment use a paid instance or your own server, and keep taking the
-> backups described in RECOVERY.md.
-
-**Backup and restore differ on PostgreSQL.** The in-app snapshot/restore in
-Admin → Backup uses SQLite's online-backup API and reports plainly that it does
-not apply; use `pg_dump` (see `deploy/backup.sh`) or your provider's snapshots.
+The app's local file-based upload staging, caches and backup artifacts are
+still ephemeral on Render Free. Use this deployment only for a demo or
+development until those files are moved to durable object storage and a
+restore test is completed. PostgreSQL backups must also be configured
+independently; see RECOVERY.md.
 
 ---
-
+ 
 ## Loading the plant's production history
 
 The real history from the company's workbook ships with the repo as a compact
