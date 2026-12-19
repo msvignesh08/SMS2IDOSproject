@@ -41,7 +41,7 @@ The free hosted setup uses Render Free for the existing FastAPI backend and
 frontend, with Neon PostgreSQL for persistent application records. Cloudflare
 Workers Free cannot run the current Python/Excel backend; Cloudflare can remain
 the DNS provider for a custom domain. See
-[`CLOUDFLARE_DEPLOY.md`](CLOUDFLARE_DEPLOY.md) for setup and limitations.
+[`FREE_HOSTING.md`](FREE_HOSTING.md) for setup and limitations.
 
 Render Free services sleep after inactivity, have 512 MB RAM, and do not have
 persistent local storage. This is for demos and development only. Do not use
