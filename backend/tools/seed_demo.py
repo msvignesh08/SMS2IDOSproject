@@ -299,6 +299,36 @@ def drive_heat(tok, spec, masters, log):
 
 
 # ─────────────────── plant-day backdating (see module docstring) ───────────────────
+def backdate_remote(rows, database_url: str):
+    """Backdate only plant-day and shift fields for the demo heats in Neon."""
+    url = database_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if not url.startswith("postgresql+psycopg://"):
+        raise SystemExit("SMS2_DATABASE_URL must be a PostgreSQL URL.")
+    engine = create_engine(url, pool_pre_ping=True, connect_args={"sslmode": "require"})
+    count = 0
+    try:
+        with engine.begin() as conn:
+            for heat_no, day, shift in rows:
+                params = {"day": day, "shift": shift, "heat_no": heat_no}
+                result = conn.execute(
+                    text("UPDATE heats SET plant_day=:day, shift=:shift WHERE heat_no=:heat_no"), params
+                )
+                if result.rowcount != 1:
+                    raise RuntimeError(f"Expected one heat row for {heat_no}; updated {result.rowcount}.")
+                conn.execute(
+                    text("UPDATE stage_records SET plant_day=:day, shift=:shift "
+                         "WHERE heat_id=(SELECT id FROM heats WHERE heat_no=:heat_no)"), params
+                )
+                count += 1
+    finally:
+        engine.dispose()
+    return count
+
+
 def backdate(rows):
     """Shift day/shift stamps so the demo set spans a real history.
 
