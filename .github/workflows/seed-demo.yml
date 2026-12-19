@@ -8,9 +8,9 @@ on:
         required: true
         type: string
       days:
-        description: "Requested history window (remote heats are stamped with today's plant date)"
+        description: "Historical demo window in days (730 = about two years) (remote heats are stamped with today's plant date)"
         required: true
-        default: "14"
+        default: "730"
         type: string
 
 permissions:
@@ -19,7 +19,7 @@ permissions:
 jobs:
   seed-demo:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -37,6 +37,7 @@ jobs:
         working-directory: backend
         env:
           SMS2_SEED_PASSWORD: ${{ secrets.SMS2_SEED_PASSWORD }}
+          SMS2_DATABASE_URL: ${{ secrets.SMS2_DATABASE_URL }}
           BACKEND_URL: ${{ inputs.backend_url }}
           DEMO_DAYS: ${{ inputs.days }}
         run: |
@@ -44,4 +45,8 @@ jobs:
             echo "::error::Add the SMS2_SEED_PASSWORD repository secret before running this workflow."
             exit 1
           fi
-          python tools/seed_demo.py --url "$BACKEND_URL" --days "$DEMO_DAYS" --yes
+          if [ -z "$SMS2_DATABASE_URL" ]; then
+            echo "::error::Add the SMS2_DATABASE_URL repository secret before running this workflow."
+            exit 1
+          fi
+          python tools/seed_demo.py --url "$BACKEND_URL" --database-url "$SMS2_DATABASE_URL" --days "$DEMO_DAYS" --yes
