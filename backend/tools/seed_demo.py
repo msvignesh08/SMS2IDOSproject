@@ -18,7 +18,7 @@ Coverage
 
 How it works
 ------------
-Everything is driven through the REAL HTTP API, exactly as an operator would:
+Every heat is created through the REAL HTTP API, exactly as an operator would:
 validation, stage gating, the route laws, the three-level approval chain and
 the audit trail are all genuinely exercised. Nothing is written straight to the
 tables, so the result cannot contain a state the application itself would
@@ -29,8 +29,8 @@ the constitutional clock at creation time (`lifecycle.create_heat`), and the
 API has no backdating parameter — correctly, because production data should
 never claim to have happened on a day it did not. So historical heats are
 created normally and then their day/shift stamps are shifted afterwards,
-directly in SQLite, purely so the trend charts have a history to draw. That
-step is clearly isolated in `backdate()` below and touches nothing else.
+in SQLite for local runs or in Neon for remote runs, purely so the trend charts
+have a history to draw. Only plant-day and shift stamps are changed.
 
 Usage
 -----
@@ -42,11 +42,9 @@ Run it on a FRESH database (delete data/sms2_idos.db*, restart the server).
 The smoke test rotates OP001's password, so a database it has touched will
 fail here — that is expected, not a bug.
 
-Against a REMOTE target it: asks before writing anything, never assumes the
-published demo passwords (env var SMS2_SEED_PASSWORD, else a getpass prompt),
-and SKIPS backdating — `backdate()` edits the local SQLite file, so running it
-against a remote server would rewrite the wrong database. Every heat therefore
-lands on today; multi-day history is a local-only feature.
+Against a REMOTE target, supply SMS2_SEED_PASSWORD and SMS2_DATABASE_URL.
+Remote demo heats are created through the API, then their plant-day and shift
+stamps are backdated in Neon. The database URL is never printed.
 """
 from __future__ import annotations
 
@@ -455,11 +453,11 @@ def main():
     admin_pw = (os.environ.get("SMS2_ADMIN_PASSWORD") or "").strip()
     user_pw = (os.environ.get("SMS2_SEED_PASSWORD") or "").strip()
     if remote:
-        print("  target is REMOTE — this will create real records on that server.")
+        print("  target is REMOTE — this will create clearly labelled synthetic DEMO records.")
         if not user_pw:
             user_pw = getpass.getpass("  password for SE001/SI001/OP001/QE001: ").strip()
         if not args.yes:
-            print(f"\n  About to create ~38 heats spanning {args.days} plant days on:")
+            print(f"\n  About to create approximately {args.days + 10} demo heats spanning {args.days} plant days on:")
             print(f"      {BASE}")
             if input("  Type 'yes' to continue: ").strip().lower() != "yes":
                 raise SystemExit("  Cancelled — nothing was written.\n")
@@ -509,6 +507,7 @@ def main():
             print(f"  backdated {n} historical heats across the window")
 
     print(f"\nDone — {len(made)} heats created.")
+    print("All generated records are synthetic DEMO data, not plant production records.")
     print("Reload the dashboard; the trend, Pareto and audit report now have history.")
     print("NOTE: restart the server if the Gantt looks stale (SQLite WAL).")
 
