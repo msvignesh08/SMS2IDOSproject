@@ -168,7 +168,7 @@ def drive_heat(tok, spec, masters, log):
     reasons = masters["delay_reasons"]
 
     h = call("POST", "/api/heats",
-             {"grade_code": spec["grade"], "shift_engineer": spec["engineer"],
+             {"grade_code": spec["grade"], "shift_engineer": f"DEMO · {spec['engineer']}",
               "is_training": spec.get("training", False)}, token=se)
     hn = h["heat_no"]
     stop = spec["stop_at"]
