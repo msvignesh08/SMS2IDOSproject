@@ -14,13 +14,9 @@
 #  it at the repository. See DEPLOY.md for the click-by-click version.
 # ═══════════════════════════════════════════════════════════════════════════
 # ── DATABASE ───────────────────────────────────────────────────────────────
-# Declared here so Render creates it and wires the URL itself. Render's free
-# disk is EPHEMERAL: on SQLite the database resets on every deploy and every
-# wake from sleep, which is fine for a demo but loses real production entry.
-#
-# NOTE: a free Postgres instance EXPIRES (Render currently gives 30 days).
-# For the plant's real deployment this must be a paid instance or your own
-# server — otherwise the database disappears and takes the heats with it.
+# Use the existing external Neon PostgreSQL database. Do not create a Render
+# Postgres instance here: Render's Free Postgres expires after 30 days.
+# The Neon URL is entered as a secret in the Render Blueprint prompt.
 services:
   - type: web
     name: sms2-idos
