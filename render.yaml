@@ -8,30 +8,21 @@
 #
 #  Render runs it as an ordinary web service, which is what it needs.
 #  Free tier note: the instance sleeps after ~15 minutes idle and the first
-#  request afterwards takes ~30s to wake it. That is normal, not a fault.
+#  request afterwards can take about a minute to wake it. That is normal, not a fault.
 #
 #  Deploy: push this file, then on Render choose  New → Blueprint  and point
 #  it at the repository. See DEPLOY.md for the click-by-click version.
 # ═══════════════════════════════════════════════════════════════════════════
 # ── DATABASE ───────────────────────────────────────────────────────────────
-# Declared here so Render creates it and wires the URL itself. Render's free
-# disk is EPHEMERAL: on SQLite the database resets on every deploy and every
-# wake from sleep, which is fine for a demo but loses real production entry.
-#
-# NOTE: a free Postgres instance EXPIRES (Render currently gives 30 days).
-# For the plant's real deployment this must be a paid instance or your own
-# server — otherwise the database disappears and takes the heats with it.
-databases:
-  - name: sms2-db
-    plan: free
-    region: singapore
-
+# Use the existing external Neon PostgreSQL database. Do not create a Render
+# Postgres instance here: Render's Free Postgres expires after 30 days.
+# The Neon URL is entered as a secret in the Render Blueprint prompt.
 services:
   - type: web
     name: sms2-idos
     runtime: python
     plan: free
-    region: singapore          # nearest region to India; change if you prefer
+    region: frankfurt          # nearer to the existing Neon eu-west-2 database
     rootDir: backend           # uvicorn is started from here, as it is locally
     buildCommand: pip install -r requirements.txt
     # $PORT is supplied by Render. Everything else matches deploy/run.sh.
@@ -46,14 +37,20 @@ services:
       # reported as A — and heats are filed against the wrong shift and day.
       - key: SMS2_PLANT_TZ
         value: Asia/Kolkata
-      # Wired automatically from the database declared above — nothing to
-      # paste, and no chance of pasting the External URL by mistake. Both
-      # PostgreSQL drivers are installed; config.py explicitly selects
-      # postgresql+psycopg so SQLAlchemy 2.0 and 2.1 behave consistently.
+      # Paste the Neon PostgreSQL connection string in the Render dashboard.
+      # Keep it secret; use the pooled Neon URL with sslmode=require.
       - key: SMS2_DATABASE_URL
-        fromDatabase:
-          name: sms2-db
-          property: connectionString
+        sync: false
+      - key: SMS2_REQUIRE_DATABASE_URL
+        value: "1"
+      - key: SMS2_DB_SSLMODE
+        value: require
+      - key: SMS2_DB_POOL_SIZE
+        value: "1"
+      - key: SMS2_DB_MAX_OVERFLOW
+        value: "0"
+      - key: SMS2_DB_POOL_RECYCLE
+        value: "300"
       # ── PLANT HISTORY ────────────────────────────────────────────────────
       # Set to 1 to load the committed history bundle (667 real heats) on the
       # first boot. Render's free tier has NO SHELL, so tools/seed_history.py
