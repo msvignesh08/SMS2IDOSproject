@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       days:
-        description: "Historical demo window in days (730 = about two years) (remote heats are stamped with today's plant date)"
+        description: "Historical demo window in days (730 = about two years)"
         required: true
         default: "730"
         type: string
