@@ -27,7 +27,7 @@ application. Use a host that runs a real web service instead.
 4. Click **Apply**. The first build takes 2–4 minutes.
 5. You get a URL like `https://sms2-idos.onrender.com`.
 
-Sign in with the demo accounts from the README (`ADMIN` / `admin@123`).
+Sign in with the Owner/Admin credentials configured in Render. Do not use the public demo credentials on an internet-facing deployment.
 
 ### Free-tier behaviour
 
