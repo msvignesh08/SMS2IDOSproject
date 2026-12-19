@@ -8,7 +8,7 @@
 #
 #  Render runs it as an ordinary web service, which is what it needs.
 #  Free tier note: the instance sleeps after ~15 minutes idle and the first
-#  request afterwards takes ~30s to wake it. That is normal, not a fault.
+#  request afterwards can take about a minute to wake it. That is normal, not a fault.
 #
 #  Deploy: push this file, then on Render choose  New → Blueprint  and point
 #  it at the repository. See DEPLOY.md for the click-by-click version.
@@ -22,7 +22,7 @@ services:
     name: sms2-idos
     runtime: python
     plan: free
-    region: singapore          # nearest region to India; change if you prefer
+    region: frankfurt          # nearer to the existing Neon eu-west-2 database
     rootDir: backend           # uvicorn is started from here, as it is locally
     buildCommand: pip install -r requirements.txt
     # $PORT is supplied by Render. Everything else matches deploy/run.sh.
