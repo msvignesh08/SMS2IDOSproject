@@ -35,13 +35,18 @@ pip access once (or a wheels folder).
 Open **http://\<server-ip\>:8020** from any plant workstation browser
 (Chrome/Edge/Firefox). Nothing to install on client machines.
 
-### Cloudflare hosted deployment
+### Free hosted demo deployment
 
-The hosted deployment path is now documented in
-[`CLOUDFLARE_DEPLOY.md`](CLOUDFLARE_DEPLOY.md). It uses a Cloudflare Worker
-front door and a Cloudflare Container for the existing FastAPI app. Cloudflare
-Containers require the Workers Paid plan; review the cost note and the R2
-persistence limitation in that guide before using it for production records.
+The free hosted setup uses Render Free for the existing FastAPI backend and
+frontend, with Neon PostgreSQL for persistent application records. Cloudflare
+Workers Free cannot run the current Python/Excel backend; Cloudflare can remain
+the DNS provider for a custom domain. See
+[`CLOUDFLARE_DEPLOY.md`](CLOUDFLARE_DEPLOY.md) for setup and limitations.
+
+Render Free services sleep after inactivity, have 512 MB RAM, and do not have
+persistent local storage. This is for demos and development only. Do not use
+it for live plant records until file persistence, backups, and memory testing
+are complete.
 
 ### Production deployment
 
